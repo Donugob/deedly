@@ -1,0 +1,423 @@
+import { and, asc, desc, eq } from "drizzle-orm";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { WhatsAppShareButton } from "@/components/domain/whatsapp-share-button";
+import { Badge } from "@/components/ui/badge";
+import { withChamberContext } from "@/db";
+import {
+  clients,
+  ledgerEntries,
+  properties,
+  rentCycles,
+  tenancies,
+  tenants,
+  units,
+} from "@/db/schema";
+import { formatMinorUnits } from "@/lib/money";
+import { maskIdNumber } from "@/lib/pii";
+import { hasPermission } from "@/lib/rbac";
+import { requireChamberContext } from "@/lib/session";
+import { buildReceiptWhatsAppText } from "@/lib/whatsapp";
+import { LogPaymentForm } from "@/modules/ledger/log-payment-form";
+import { VoidEntryButton } from "@/modules/ledger/void-entry-button";
+
+export default async function TenancyDetailPage({
+  params,
+}: {
+  params: Promise<{ tenancyId: string }>;
+}) {
+  const { tenancyId } = await params;
+  const ctx = await requireChamberContext();
+  const canLogPayment = hasPermission(ctx.role, "payment:log");
+  const canVoid = hasPermission(ctx.role, "ledger:void");
+
+  const data = await withChamberContext(ctx.chamber.id, async (tx) => {
+    const [[row], cycles, entries] = await Promise.all([
+      tx
+        .select({
+          tenancy: tenancies,
+          tenant: tenants,
+          unit: units,
+          property: properties,
+          client: clients,
+        })
+        .from(tenancies)
+        .innerJoin(
+          tenants,
+          and(
+            eq(tenants.id, tenancies.tenantId),
+            eq(tenants.chamberId, tenancies.chamberId),
+          ),
+        )
+        .innerJoin(
+          units,
+          and(
+            eq(units.id, tenancies.unitId),
+            eq(units.chamberId, tenancies.chamberId),
+          ),
+        )
+        .innerJoin(
+          properties,
+          and(
+            eq(properties.id, units.propertyId),
+            eq(properties.chamberId, units.chamberId),
+          ),
+        )
+        .innerJoin(
+          clients,
+          and(
+            eq(clients.id, properties.clientId),
+            eq(clients.chamberId, properties.chamberId),
+          ),
+        )
+        .where(
+          and(
+            eq(tenancies.id, tenancyId),
+            eq(tenancies.chamberId, ctx.chamber.id),
+          ),
+        )
+        .limit(1),
+      tx
+        .select()
+        .from(rentCycles)
+        .where(
+          and(
+            eq(rentCycles.tenancyId, tenancyId),
+            eq(rentCycles.chamberId, ctx.chamber.id),
+          ),
+        )
+        .orderBy(asc(rentCycles.cycleNumber)),
+      tx
+        .select()
+        .from(ledgerEntries)
+        .where(
+          and(
+            eq(ledgerEntries.tenancyId, tenancyId),
+            eq(ledgerEntries.chamberId, ctx.chamber.id),
+          ),
+        )
+        .orderBy(desc(ledgerEntries.createdAt)),
+    ]);
+
+    return { row, cycles, entries };
+  });
+
+  if (!data.row) {
+    notFound();
+  }
+
+  const { tenancy, tenant, unit, property, client } = data.row;
+  const effectiveBps =
+    client.customCommissionBps ?? ctx.chamber.defaultCommissionBps;
+
+  const reversedEntryIds = new Set(
+    data.entries
+      .map((e) => e.reversalOfEntryId)
+      .filter((id): id is string => Boolean(id)),
+  );
+
+  // Sum non-voided rent paid per cycle
+  const paidByCycle = new Map<string, bigint>();
+  for (const e of data.entries) {
+    if (
+      e.entryType === "RENT_PAYMENT" &&
+      e.rentCycleId &&
+      !reversedEntryIds.has(e.id)
+    ) {
+      paidByCycle.set(
+        e.rentCycleId,
+        (paidByCycle.get(e.rentCycleId) ?? 0n) + e.amountMinor,
+      );
+    }
+  }
+
+  const openCycle = data.cycles.find(
+    (c) => c.status === "OPEN" || c.status === "PARTIALLY_PAID",
+  );
+  const remainingDueMinor = openCycle
+    ? openCycle.rentDueMinor - (paidByCycle.get(openCycle.id) ?? 0n)
+    : tenancy.agreedRentMinor;
+  const defaultAmountMajor =
+    remainingDueMinor > 0n
+      ? (Number(remainingDueMinor) / 100).toString()
+      : (Number(tenancy.agreedRentMinor) / 100).toString();
+
+  return (
+    <div className="space-y-6">
+      <div className="border-b border-[var(--border-hairline)] pb-4">
+        <Link
+          href="/tenancies"
+          className="text-xs text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+        >
+          Tenancies
+        </Link>
+        <div className="mt-1 flex flex-wrap items-center gap-2.5">
+          <h1 className="text-xl font-semibold tracking-tight text-[var(--ink-primary)]">
+            {tenant.fullName}
+          </h1>
+          <Badge tone="active">{tenancy.status.replaceAll("_", " ")}</Badge>
+          <Badge tone="neutral">{tenancy.tenancyType.replaceAll("_", " ")}</Badge>
+        </div>
+        <p className="mt-1 text-sm text-[var(--ink-secondary)]">
+          {unit.unitLabel},{" "}
+          <Link
+            href={`/properties/${property.id}`}
+            className="font-medium text-[var(--accent-chambers)] hover:underline"
+          >
+            {property.title}
+          </Link>{" "}
+          — Landlord:{" "}
+          <Link
+            href={`/clients/${client.id}`}
+            className="font-medium text-[var(--accent-chambers)] hover:underline"
+          >
+            {client.fullName}
+          </Link>
+        </p>
+      </div>
+
+      {/* Key Tenancy Summary Strip */}
+      <section className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-[var(--border-hairline)] bg-[var(--border-hairline)] lg:grid-cols-4">
+        <div className="bg-[var(--surface-ledger)] p-4">
+          <p className="text-xs text-[var(--ink-secondary)]">Agreed rent</p>
+          <p className="mt-1 text-base font-semibold tabular-nums text-[var(--ink-primary)]">
+            {formatMinorUnits(tenancy.agreedRentMinor, tenancy.currency)}
+          </p>
+        </div>
+        <div className="bg-[var(--surface-ledger)] p-4">
+          <p className="text-xs text-[var(--ink-secondary)]">Current cycle</p>
+          <p className="mt-1 text-sm font-semibold tabular-nums text-[var(--ink-primary)]">
+            {tenancy.currentCycleStart} to {tenancy.currentCycleEnd}
+          </p>
+        </div>
+        <div className="bg-[var(--surface-ledger)] p-4">
+          <p className="text-xs text-[var(--ink-secondary)]">Statutory notice rule</p>
+          <p className="mt-1 text-sm font-medium text-[var(--ink-primary)]">
+            {tenancy.requiresNoticeToQuit
+              ? `${tenancy.noticePeriodValue} ${tenancy.noticePeriodUnit?.toLowerCase()} (${tenancy.jurisdictionState})`
+              : "Fixed-term (7-Day Intention only)"}
+          </p>
+        </div>
+        <div className="bg-[var(--surface-ledger)] p-4">
+          <p className="text-xs text-[var(--ink-secondary)]">Tenant contact &amp; KYC</p>
+          <p className="mt-1 text-xs tabular-nums text-[var(--ink-primary)]">
+            {tenant.phone}
+          </p>
+          <p className="text-xs text-[var(--ink-muted)]">
+            {tenant.idType ? `${tenant.idType}: ${maskIdNumber(tenant.idNumber)}` : "ID not recorded"}
+          </p>
+        </div>
+      </section>
+
+      {/* Log Rent Payment Panel */}
+      {canLogPayment && openCycle ? (
+        <section className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-ledger)] p-5">
+          <div className="mb-4 border-b border-[var(--border-hairline)] pb-3">
+            <h2 className="text-sm font-semibold text-[var(--ink-primary)]">
+              Log rent payment (Cycle #{openCycle.cycleNumber})
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
+              Period {openCycle.periodStart} to {openCycle.periodEnd} — Remaining due:{" "}
+              <span className="tabular-nums font-medium text-[var(--ink-primary)]">
+                {formatMinorUnits(
+                  remainingDueMinor > 0n ? remainingDueMinor : 0n,
+                  openCycle.currency,
+                )}
+              </span>
+            </p>
+          </div>
+          <LogPaymentForm
+            tenancyId={tenancy.id}
+            openCycleId={openCycle.id}
+            defaultAmountMajor={defaultAmountMajor}
+            currency={tenancy.currency}
+            commissionBps={effectiveBps}
+            chamberName={ctx.chamber.name}
+            tenantName={tenant.fullName}
+            tenantPhone={tenant.whatsappPhone || tenant.phone}
+            propertyTitle={property.title}
+            unitLabel={unit.unitLabel}
+            periodStart={openCycle.periodStart}
+            periodEnd={openCycle.periodEnd}
+          />
+        </section>
+      ) : null}
+
+      {/* Rent Cycles Table */}
+      <section className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-ledger)]">
+        <div className="border-b border-[var(--border-hairline)] px-5 py-3.5">
+          <h2 className="text-sm font-semibold text-[var(--ink-primary)]">
+            Rent cycles &amp; arrears
+          </h2>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs font-medium text-[var(--ink-secondary)]">
+                <th className="px-4 py-2.5">Cycle</th>
+                <th className="px-4 py-2.5">Period</th>
+                <th className="px-4 py-2.5 text-right">Due</th>
+                <th className="px-4 py-2.5 text-right">Paid</th>
+                <th className="px-4 py-2.5 text-right">Balance</th>
+                <th className="px-4 py-2.5">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-hairline)]">
+              {data.cycles.map((c) => {
+                const paid = paidByCycle.get(c.id) ?? 0n;
+                const bal = c.rentDueMinor > paid ? c.rentDueMinor - paid : 0n;
+                return (
+                  <tr key={c.id}>
+                    <td className="px-4 py-2.5 tabular-nums font-medium">
+                      #{c.cycleNumber}
+                    </td>
+                    <td className="px-4 py-2.5 tabular-nums text-xs text-[var(--ink-secondary)]">
+                      {c.periodStart} to {c.periodEnd}
+                    </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">
+                      {formatMinorUnits(c.rentDueMinor, c.currency)}
+                    </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums text-[var(--status-active-fg)]">
+                      {formatMinorUnits(paid, c.currency)}
+                    </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">
+                      {formatMinorUnits(bal, c.currency)}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <Badge
+                        tone={
+                          c.status === "PAID"
+                            ? "active"
+                            : c.status === "PARTIALLY_PAID"
+                              ? "immediate"
+                              : "neutral"
+                        }
+                      >
+                        {c.status.replaceAll("_", " ")}
+                      </Badge>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Tenancy Ledger History */}
+      <section className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-ledger)]">
+        <div className="border-b border-[var(--border-hairline)] px-5 py-3.5">
+          <h2 className="text-sm font-semibold text-[var(--ink-primary)]">
+            Ledger entries ({data.entries.length})
+          </h2>
+        </div>
+        {data.entries.length === 0 ? (
+          <p className="px-5 py-6 text-sm text-[var(--ink-secondary)]">
+            No payments or fees recorded for this tenancy yet.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs font-medium text-[var(--ink-secondary)]">
+                  <th className="px-4 py-2.5">Date</th>
+                  <th className="px-4 py-2.5">Type &amp; narration</th>
+                  <th className="px-4 py-2.5">Bucket</th>
+                  <th className="px-4 py-2.5 text-right">Amount</th>
+                  <th className="px-4 py-2.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-hairline)]">
+                {data.entries.map((entry) => {
+                  const isReversed = reversedEntryIds.has(entry.id);
+                  const isReversal = entry.entryType === "VOID_REVERSAL";
+                  return (
+                    <tr
+                      key={entry.id}
+                      className={isReversed ? "opacity-55" : undefined}
+                    >
+                      <td className="px-4 py-2.5 tabular-nums text-xs text-[var(--ink-secondary)]">
+                        {entry.transactionDate}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-medium text-[var(--ink-primary)]">
+                            {entry.entryType.replaceAll("_", " ")}
+                          </span>
+                          {entry.receiptNumber ? (
+                            <span className="tabular-nums text-[11px] text-[var(--accent-chambers)]">
+                              {entry.receiptNumber}
+                            </span>
+                          ) : null}
+                          {isReversed ? (
+                            <Badge tone="overdue">Voided</Badge>
+                          ) : null}
+                        </div>
+                        <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
+                          {entry.description}
+                        </p>
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <Badge tone="neutral">
+                          {entry.fundBucket.replaceAll("_", " ")}
+                        </Badge>
+                      </td>
+                      <td
+                        className={`px-4 py-2.5 text-right tabular-nums font-medium ${
+                          entry.direction === "CREDIT"
+                            ? "text-[var(--status-active-fg)]"
+                            : "text-[var(--status-overdue-fg)]"
+                        }`}
+                      >
+                        {entry.direction === "CREDIT" ? "+" : "-"}
+                        {formatMinorUnits(entry.amountMinor, entry.currency)}
+                      </td>
+                      <td className="px-4 py-2.5 text-right">
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                          {entry.entryType === "RENT_PAYMENT" && !isReversed ? (
+                            <>
+                              <a
+                                href={`/api/receipts/${entry.id}/pdf`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-xs font-medium text-[var(--accent-chambers)] hover:underline"
+                              >
+                                PDF
+                              </a>
+                              <WhatsAppShareButton
+                                label="WhatsApp"
+                                phone={tenant.whatsappPhone || tenant.phone}
+                                text={buildReceiptWhatsAppText({
+                                  chamberName: ctx.chamber.name,
+                                  tenantName: tenant.fullName,
+                                  receiptNumber: entry.receiptNumber || "",
+                                  amountFormatted: formatMinorUnits(
+                                    entry.amountMinor,
+                                    entry.currency,
+                                  ),
+                                  propertyTitle: property.title,
+                                  unitLabel: unit.unitLabel,
+                                  periodStart: entry.periodCoveredStart,
+                                  periodEnd: entry.periodCoveredEnd,
+                                })}
+                              />
+                            </>
+                          ) : null}
+                          {canVoid && !isReversed && !isReversal ? (
+                            <VoidEntryButton
+                              transactionGroupId={entry.transactionGroupId}
+                            />
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
