@@ -1,0 +1,132 @@
+"use server";
+
+import { and, eq } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { withChamberContext } from "@/db";
+import { auditLogs, units } from "@/db/schema";
+import { parseMajorToMinor } from "@/lib/money";
+import { assertPermission } from "@/lib/rbac";
+import { requireChamberContext } from "@/lib/session";
+
+const unitSchema = z.object({
+  propertyId: z.string().uuid(),
+  unitLabel: z.string().trim().min(1, "Unit label is required").max(100),
+  unitCategory: z.enum(["RESIDENTIAL", "COMMERCIAL", "INDUSTRIAL", "LAND"]),
+  currency: z.enum(["NGN", "USD", "GBP", "EUR"]).default("NGN"),
+  targetAnnualRent: z.string().trim().optional().or(z.literal("")),
+  availabilityOverride: z
+    .enum(["NONE", "UNDER_MAINTENANCE", "LITIGATION_HOLD"])
+    .default("NONE"),
+});
+
+export type UnitActionResult<T = undefined> =
+  | { ok: true; data?: T }
+  | { ok: false; error: string };
+
+export async function createUnitAction(
+  formData: FormData,
+): Promise<UnitActionResult<{ id: string }>> {
+  const ctx = await requireChamberContext();
+  assertPermission(ctx.role, "unit:write");
+
+  const parsed = unitSchema.safeParse({
+    propertyId: formData.get("propertyId"),
+    unitLabel: formData.get("unitLabel"),
+    unitCategory: formData.get("unitCategory") || "RESIDENTIAL",
+    currency: formData.get("currency") || ctx.chamber.defaultCurrency,
+    targetAnnualRent: formData.get("targetAnnualRent"),
+    availabilityOverride: formData.get("availabilityOverride") || "NONE",
+  });
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid unit details.",
+    };
+  }
+
+  const v = parsed.data;
+  let rentMinor = 0n;
+  if (v.targetAnnualRent) {
+    try {
+      rentMinor = parseMajorToMinor(v.targetAnnualRent);
+      if (rentMinor < 0n) {
+        return { ok: false, error: "Target rent cannot be negative." };
+      }
+    } catch {
+      return { ok: false, error: "Invalid annual rent format." };
+    }
+  }
+
+  try {
+    const created = await withChamberContext(ctx.chamber.id, async (tx) => {
+      const [row] = await tx
+        .insert(units)
+        .values({
+          chamberId: ctx.chamber.id,
+          propertyId: v.propertyId,
+          unitLabel: v.unitLabel,
+          unitCategory: v.unitCategory,
+          currency: v.currency,
+          targetAnnualRentMinor: rentMinor,
+          availabilityOverride: v.availabilityOverride,
+        })
+        .returning();
+
+      await tx.insert(auditLogs).values({
+        chamberId: ctx.chamber.id,
+        actorUserId: ctx.user.id,
+        action: "UNIT_CREATED",
+        targetTable: "units",
+        targetId: row.id,
+        metadata: { propertyId: v.propertyId, unitLabel: row.unitLabel },
+      });
+
+      return row;
+    });
+
+    revalidatePath(`/properties/${v.propertyId}`);
+    revalidatePath("/properties");
+    revalidatePath("/");
+    return { ok: true, data: { id: created.id } };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (msg.includes("uq_units_property_label")) {
+      return {
+        ok: false,
+        error: `Unit "${v.unitLabel}" already exists on this property.`,
+      };
+    }
+    return { ok: false, error: "Unable to create unit." };
+  }
+}
+
+export async function updateUnitOverrideAction(
+  unitId: string,
+  propertyId: string,
+  availabilityOverride: "NONE" | "UNDER_MAINTENANCE" | "LITIGATION_HOLD",
+): Promise<UnitActionResult> {
+  const ctx = await requireChamberContext();
+  assertPermission(ctx.role, "unit:write");
+
+  await withChamberContext(ctx.chamber.id, async (tx) => {
+    await tx
+      .update(units)
+      .set({ availabilityOverride, updatedAt: new Date() })
+      .where(and(eq(units.id, unitId), eq(units.chamberId, ctx.chamber.id)));
+
+    await tx.insert(auditLogs).values({
+      chamberId: ctx.chamber.id,
+      actorUserId: ctx.user.id,
+      action: "UNIT_OVERRIDE_UPDATED",
+      targetTable: "units",
+      targetId: unitId,
+      metadata: { availabilityOverride },
+    });
+  });
+
+  revalidatePath(`/properties/${propertyId}`);
+  revalidatePath("/");
+  return { ok: true };
+}
