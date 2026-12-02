@@ -15,7 +15,7 @@ importers:
         specifier: ^4.9.2
         version: 4.9.2(react@19.3.1)
       better-auth:
-        specifier: ^1.2.12
+        specifier: 1.7.29
         version: 1.7.29(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(kysely@0.29.9)(postgres@3.4.10))(next@15.5.29(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@3.2.7(@types/node@22.20.7)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15))
       class-variance-authority:
         specifier: ^0.7.1

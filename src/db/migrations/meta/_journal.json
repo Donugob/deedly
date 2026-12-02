@@ -8,6 +8,13 @@
       "when": 1796227758669,
       "tag": "0000_medical_zodiak",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796233102912,
+      "tag": "0001_lonely_kylun",
+      "breakpoints": true
     }
   ]
 }

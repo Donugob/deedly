@@ -5,8 +5,38 @@ import { twoFactor } from "better-auth/plugins/two-factor";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 
+function resolveBaseUrl(): string {
+  const configured = process.env.BETTER_AUTH_URL?.trim();
+  if (configured && !(process.env.VERCEL && configured.includes("localhost"))) {
+    return configured;
+  }
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  }
+  if (process.env.VERCEL_URL) {
+    return `https://${process.env.VERCEL_URL}`;
+  }
+  return "http://localhost:3000";
+}
+
+function resolveTrustedOrigins(baseURL: string): string[] {
+  const candidates = [
+    baseURL,
+    process.env.NEXT_PUBLIC_APP_URL?.trim(),
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : undefined,
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
+  ].filter((v): v is string => Boolean(v));
+  return Array.from(new Set(candidates));
+}
+
+const baseURL = resolveBaseUrl();
+
 export const auth = betterAuth({
   appName: "Deedly",
+  baseURL,
+  trustedOrigins: resolveTrustedOrigins(baseURL),
   database: drizzleAdapter(db, {
     provider: "pg",
     schema: {
