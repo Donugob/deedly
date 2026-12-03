@@ -9,17 +9,21 @@ import {
   ledgerEntries,
   properties,
   rentCycles,
+  statutoryNotices,
   tenancies,
   tenants,
   units,
 } from "@/db/schema";
+import { todayIsoUtc, type NoticePeriodUnit, type TenancyType } from "@/lib/dates";
 import { formatMinorUnits } from "@/lib/money";
 import { maskIdNumber } from "@/lib/pii";
 import { hasPermission } from "@/lib/rbac";
 import { requireChamberContext } from "@/lib/session";
+import { calculateNoticeToQuitWindow } from "@/lib/statutory-notices";
 import { buildReceiptWhatsAppText } from "@/lib/whatsapp";
 import { LogPaymentForm } from "@/modules/ledger/log-payment-form";
 import { VoidEntryButton } from "@/modules/ledger/void-entry-button";
+import { NoticePanel } from "@/modules/notices/notice-panel";
 
 export default async function TenancyDetailPage({
   params,
@@ -30,9 +34,12 @@ export default async function TenancyDetailPage({
   const ctx = await requireChamberContext();
   const canLogPayment = hasPermission(ctx.role, "payment:log");
   const canVoid = hasPermission(ctx.role, "ledger:void");
+  const canDraftNotice = hasPermission(ctx.role, "notice:draft");
+  const canVerifyNotice = hasPermission(ctx.role, "notice:verify");
+  const canServeNotice = hasPermission(ctx.role, "notice:serve");
 
   const data = await withChamberContext(ctx.chamber.id, async (tx) => {
-    const [[row], cycles, entries] = await Promise.all([
+    const [[row], cycles, entries, notices] = await Promise.all([
       tx
         .select({
           tenancy: tenancies,
@@ -97,9 +104,19 @@ export default async function TenancyDetailPage({
           ),
         )
         .orderBy(desc(ledgerEntries.createdAt)),
+      tx
+        .select()
+        .from(statutoryNotices)
+        .where(
+          and(
+            eq(statutoryNotices.tenancyId, tenancyId),
+            eq(statutoryNotices.chamberId, ctx.chamber.id),
+          ),
+        )
+        .orderBy(desc(statutoryNotices.createdAt)),
     ]);
 
-    return { row, cycles, entries };
+    return { row, cycles, entries, notices };
   });
 
   if (!data.row) {
@@ -141,6 +158,44 @@ export default async function TenancyDetailPage({
     remainingDueMinor > 0n
       ? (Number(remainingDueMinor) / 100).toString()
       : (Number(tenancy.agreedRentMinor) / 100).toString();
+
+  const todayIso = todayIsoUtc();
+  const noticeCalc = calculateNoticeToQuitWindow({
+    tenancyType: tenancy.tenancyType as TenancyType,
+    jurisdictionState: tenancy.jurisdictionState,
+    currentCycleStart: tenancy.currentCycleStart,
+    currentCycleEnd: tenancy.currentCycleEnd,
+    requiresNoticeToQuit: tenancy.requiresNoticeToQuit,
+    noticePeriodValue: tenancy.noticePeriodValue,
+    noticePeriodUnit: tenancy.noticePeriodUnit as NoticePeriodUnit | null,
+    anniversaryRuleApplies: tenancy.anniversaryRuleApplies,
+    asOfDate: todayIso,
+  });
+
+  const serializedNotices = data.notices.map((n) => ({
+    id: n.id,
+    tenancyId: n.tenancyId,
+    noticeType: n.noticeType as
+      | "RENEWAL_DEMAND"
+      | "NOTICE_TO_QUIT"
+      | "SEVEN_DAY_INTENTION",
+    status: n.status as
+      | "DRAFT"
+      | "SERVED"
+      | "EXPIRED"
+      | "WAIVED"
+      | "SUPERSEDED",
+    landlordInstructionRef: n.landlordInstructionRef,
+    servedDate: n.servedDate,
+    expiresDate: n.expiresDate,
+    serviceMethod: n.serviceMethod,
+    servedByName: n.servedByName,
+    verifiedByCounselId: n.counselVerifiedBy,
+    verifiedByCounselAt: n.counselVerifiedAt?.toISOString() ?? null,
+    waivedReason: n.waivedReason,
+    notes: n.notes,
+    createdAt: n.createdAt.toISOString(),
+  }));
 
   return (
     <div className="space-y-6">
@@ -242,6 +297,18 @@ export default async function TenancyDetailPage({
           />
         </section>
       ) : null}
+
+      {/* Statutory Notice Engine & Workflow */}
+      <NoticePanel
+        tenancyId={tenancy.id}
+        calculation={noticeCalc}
+        notices={serializedNotices}
+        canDraft={canDraftNotice}
+        canVerify={canVerifyNotice}
+        canServe={canServeNotice}
+        todayIso={todayIso}
+        defaultServerName={ctx.user.name}
+      />
 
       {/* Rent Cycles Table */}
       <section className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-ledger)]">

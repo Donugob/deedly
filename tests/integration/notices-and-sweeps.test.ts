@@ -1,0 +1,348 @@
+import "dotenv/config";
+import { renderToBuffer } from "@react-pdf/renderer";
+import { eq, sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createDirectClient } from "@/db/direct";
+import {
+  chamberMemberships,
+  chambers,
+  clients,
+  properties,
+  statutoryNotices,
+  tenancies,
+  units,
+  users,
+} from "@/db/schema";
+import { addDays, todayIsoUtc } from "@/lib/dates";
+import type { EmailMessage } from "@/lib/email";
+import { ForbiddenError } from "@/lib/rbac";
+import {
+  draftNotice,
+  markNoticeServed,
+  verifyNoticeByCounsel,
+} from "@/modules/notices/service";
+import {
+  runDailyExpirySweep,
+  runWeeklyDigest,
+} from "@/modules/notifications/sweep";
+import { assignTenancy } from "@/modules/tenancies/service";
+import { StatutoryNoticeDocument } from "@/pdf/statutory-notice";
+
+const TEST_ADMIN_URL =
+  process.env.DATABASE_TEST_URL ||
+  "postgresql://postgres:deedly_test_pw@localhost:5433/deedly_test";
+const TEST_APP_URL =
+  "postgresql://deedly_app:deedly_app_test_pw@localhost:5433/deedly_test";
+
+describe("Sprint 3 statutory notices, PDF generation & Trigger.dev sweeps (deedly_app RLS)", () => {
+  const admin = createDirectClient(TEST_ADMIN_URL);
+  const app = createDirectClient(TEST_APP_URL);
+
+  let principalUserId: string;
+  let clerkUserId: string;
+  let chamberId: string;
+  let unitId: string;
+  let tenancyId: string;
+  let stage1NoticeId: string;
+
+  async function withTestChamber<T>(
+    cid: string,
+    fn: (tx: Parameters<Parameters<typeof app.db.transaction>[0]>[0]) => Promise<T>,
+  ): Promise<T> {
+    return app.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT set_config('app.current_chamber_id', ${cid}, true)`,
+      );
+      return fn(tx);
+    });
+  }
+
+  beforeAll(async () => {
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const [principal] = await admin.db
+      .insert(users)
+      .values({
+        fullName: "Ngozi Okafor SAN",
+        email: `principal-s3-${suffix}@deedly.local`,
+      })
+      .returning();
+    principalUserId = principal.id;
+
+    const [clerk] = await admin.db
+      .insert(users)
+      .values({
+        fullName: "Musa Litigation Clerk",
+        email: `clerk-s3-${suffix}@deedly.local`,
+      })
+      .returning();
+    clerkUserId = clerk.id;
+
+    const [chamber] = await admin.db
+      .insert(chambers)
+      .values({
+        name: `Okafor & Partners ${suffix}`,
+        slug: `okafor-partners-${suffix}`,
+        email: `chambers-s3-${suffix}@deedly.local`,
+      })
+      .returning();
+    chamberId = chamber.id;
+
+    await admin.db.insert(chamberMemberships).values([
+      { chamberId, userId: principalUserId, role: "PRINCIPAL", isActive: true },
+      { chamberId, userId: clerkUserId, role: "CLERK", isActive: true },
+    ]);
+
+    await withTestChamber(chamberId, async (tx) => {
+      const [client] = await tx
+        .insert(clients)
+        .values({
+          chamberId,
+          clientType: "INDIVIDUAL",
+          fullName: "Alhaji Danjuma",
+          phone: "+2348030001111",
+        })
+        .returning();
+
+      const [prop] = await tx
+        .insert(properties)
+        .values({
+          chamberId,
+          clientId: client.id,
+          title: "Danjuma Heights",
+          propertyType: "BLOCK_OF_FLATS",
+          addressLine: "8 Aminu Kano Crescent, Wuse II",
+          city: "Abuja",
+          state: "FCT - Abuja",
+        })
+        .returning();
+
+      const [unit] = await tx
+        .insert(units)
+        .values({
+          chamberId,
+          propertyId: prop.id,
+          unitLabel: "Flat 3B",
+          unitCategory: "RESIDENTIAL",
+          currency: "NGN",
+          targetAnnualRentMinor: 350_000_000n,
+        })
+        .returning();
+      unitId = unit.id;
+
+      // Cycle ending in 20 days -> triggers DUE_1_30 in daily sweep
+      const today = todayIsoUtc();
+      const cycleStart = addDays(today, -345);
+      const cycleEnd = addDays(today, 20);
+
+      const created = await assignTenancy(tx, {
+        chamberId,
+        actorUserId: principalUserId,
+        unitId,
+        newTenant: {
+          fullName: "Emeka Nwosu",
+          phone: "+2348091112222",
+        },
+        tenancyType: "YEARLY",
+        jurisdictionState: "FCT - Abuja",
+        agreedRentMinor: 350_000_000n,
+        currency: "NGN",
+        startDate: cycleStart,
+        customEndDate: cycleEnd,
+      });
+      tenancyId = created.tenancyId;
+    });
+  });
+
+  afterAll(async () => {
+    await app.client.end();
+    await admin.client.end();
+  });
+
+  it("enforces Counsel verification before serving Stage 1 Notice to Quit", async () => {
+    const draft = await withTestChamber(chamberId, (tx) =>
+      draftNotice(tx, {
+        chamberId,
+        actorUserId: clerkUserId,
+        role: "CLERK",
+        tenancyId,
+        noticeType: "NOTICE_TO_QUIT",
+        landlordInstructionRef: "Letter dated 10 Jan 2026",
+        expiresDate: addDays(todayIsoUtc(), -5), // past date so we can test Stage 2 afterward
+      }),
+    );
+    stage1NoticeId = draft.id;
+    expect(draft.status).toBe("DRAFT");
+
+    // Clerk cannot verify
+    await expect(
+      withTestChamber(chamberId, (tx) =>
+        verifyNoticeByCounsel(tx, {
+          chamberId,
+          actorUserId: clerkUserId,
+          role: "CLERK",
+          noticeId: stage1NoticeId,
+        }),
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+
+    // Cannot serve before Counsel verification
+    await expect(
+      withTestChamber(chamberId, (tx) =>
+        markNoticeServed(tx, {
+          chamberId,
+          actorUserId: clerkUserId,
+          role: "CLERK",
+          noticeId: stage1NoticeId,
+          servedDate: addDays(todayIsoUtc(), -200),
+          expiresDate: addDays(todayIsoUtc(), -5),
+          serviceMethod: "PERSONAL",
+          servedByName: "Musa Litigation Clerk",
+        }),
+      ),
+    ).rejects.toThrow("require counsel verification");
+
+    // Principal verifies -> Clerk can now log service
+    const verified = await withTestChamber(chamberId, (tx) =>
+      verifyNoticeByCounsel(tx, {
+        chamberId,
+        actorUserId: principalUserId,
+        role: "PRINCIPAL",
+        noticeId: stage1NoticeId,
+      }),
+    );
+    expect(verified.counselVerifiedBy).toBe(principalUserId);
+
+    // Stage 2 blocked before Stage 1 is actually served
+    await expect(
+      withTestChamber(chamberId, (tx) =>
+        draftNotice(tx, {
+          chamberId,
+          actorUserId: principalUserId,
+          role: "PRINCIPAL",
+          tenancyId,
+          noticeType: "SEVEN_DAY_INTENTION",
+        }),
+      ),
+    ).rejects.toThrow("Stage 2 blocked");
+
+    const served = await withTestChamber(chamberId, (tx) =>
+      markNoticeServed(tx, {
+        chamberId,
+        actorUserId: clerkUserId,
+        role: "CLERK",
+        noticeId: stage1NoticeId,
+        servedDate: addDays(todayIsoUtc(), -200),
+        expiresDate: addDays(todayIsoUtc(), -5),
+        serviceMethod: "PERSONAL",
+        servedByName: "Musa Litigation Clerk",
+      }),
+    );
+    expect(served.status).toBe("SERVED");
+
+    const [t] = await withTestChamber(chamberId, (tx) =>
+      tx.select().from(tenancies).where(eq(tenancies.id, tenancyId)),
+    );
+    expect(t.status).toBe("NOTICE_SERVED");
+  });
+
+  it("allows Stage 2 Seven-Day Intention after Stage 1 has expired and renders valid PDF", async () => {
+    const stage2 = await withTestChamber(chamberId, (tx) =>
+      draftNotice(tx, {
+        chamberId,
+        actorUserId: principalUserId,
+        role: "PRINCIPAL",
+        tenancyId,
+        noticeType: "SEVEN_DAY_INTENTION",
+      }),
+    );
+    expect(stage2.noticeType).toBe("SEVEN_DAY_INTENTION");
+    expect(stage2.status).toBe("DRAFT");
+
+    const [n] = await withTestChamber(chamberId, (tx) =>
+      tx
+        .select()
+        .from(statutoryNotices)
+        .where(eq(statutoryNotices.id, stage1NoticeId)),
+    );
+
+    const pdfBuf = await renderToBuffer(
+      StatutoryNoticeDocument({
+        chamber: {
+          name: "Okafor & Partners",
+          address: "Abuja, FCT",
+          email: "counsel@okafor.ng",
+          phone: "+2348000000000",
+        },
+        noticeId: n.id,
+        noticeType: "NOTICE_TO_QUIT",
+        issuedDate: todayIsoUtc(),
+        expiresDate: n.expiresDate ?? todayIsoUtc(),
+        landlordName: "Alhaji Danjuma",
+        tenantName: "Emeka Nwosu",
+        propertyTitle: "Danjuma Heights",
+        propertyAddress: "8 Aminu Kano Crescent, Wuse II, Abuja",
+        unitLabel: "Flat 3B",
+        jurisdictionState: "FCT - Abuja",
+        tenancyType: "YEARLY",
+        agreedRentFormatted: "₦3,500,000.00",
+        counselVerified: true,
+        verifiedByName: "Ngozi Okafor SAN",
+        landlordInstructionRef: n.landlordInstructionRef,
+      }),
+    );
+    expect(pdfBuf.subarray(0, 5).toString("utf8")).toBe("%PDF-");
+  });
+
+  it("deduplicates daily expiry alerts and weekly Monday digests via notification_logs", async () => {
+    const sentEmails: EmailMessage[] = [];
+    const mockSend = async (msg: EmailMessage) => {
+      sentEmails.push(msg);
+      return { sent: true, id: `mock-${sentEmails.length}` };
+    };
+
+    const run1 = await runDailyExpirySweep({
+      chamberId,
+      sendEmail: mockSend,
+      dbClient: app.db,
+      withChamber: withTestChamber,
+    });
+    expect(run1.chambersProcessed).toBe(1);
+    expect(run1.alertsSent).toBe(1);
+    expect(run1.alertsDeduplicated).toBe(0);
+    expect(sentEmails).toHaveLength(1);
+
+    // Second run on same day/cycle must be deduplicated cleanly
+    const run2 = await runDailyExpirySweep({
+      chamberId,
+      sendEmail: mockSend,
+      dbClient: app.db,
+      withChamber: withTestChamber,
+    });
+    expect(run2.alertsSent).toBe(0);
+    expect(run2.alertsDeduplicated).toBe(1);
+    expect(sentEmails).toHaveLength(1);
+
+    // Weekly digest: sends once, deduplicates on retry
+    const digest1 = await runWeeklyDigest({
+      chamberId,
+      asOfDate: "2026-12-07",
+      sendEmail: mockSend,
+      dbClient: app.db,
+      withChamber: withTestChamber,
+    });
+    expect(digest1.digestsSent).toBe(1);
+    expect(digest1.digestsDeduplicated).toBe(0);
+    expect(sentEmails).toHaveLength(2);
+
+    const digest2 = await runWeeklyDigest({
+      chamberId,
+      asOfDate: "2026-12-07",
+      sendEmail: mockSend,
+      dbClient: app.db,
+      withChamber: withTestChamber,
+    });
+    expect(digest2.digestsSent).toBe(0);
+    expect(digest2.digestsDeduplicated).toBe(1);
+    expect(sentEmails).toHaveLength(2);
+  });
+});

@@ -3,11 +3,13 @@
 import {
   Buildings,
   Coffee,
+  Gavel,
   GearSix,
   House,
   Key,
   Receipt,
   SignOut,
+  UploadSimple,
   UsersThree,
 } from "@phosphor-icons/react";
 import Link from "next/link";
@@ -15,17 +17,26 @@ import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "@/lib/auth-client";
 import type { ChamberRole } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
+import { GlobalSearch } from "./global-search";
 
 const NAV_ITEMS = [
   { href: "/", label: "Command center", shortLabel: "Home", icon: House },
   { href: "/clients", label: "Clients", shortLabel: "Clients", icon: UsersThree },
   { href: "/properties", label: "Properties", shortLabel: "Assets", icon: Buildings },
   { href: "/tenancies", label: "Tenancies", shortLabel: "Tenancies", icon: Key },
+  { href: "/notices", label: "Statutory notices", shortLabel: "Notices", icon: Gavel },
   { href: "/ledger", label: "Trust ledger", shortLabel: "Ledger", icon: Receipt },
+  { href: "/import", label: "CSV import", shortLabel: "Import", icon: UploadSimple },
   { href: "/settings", label: "Chamber settings", shortLabel: "Settings", icon: GearSix },
 ];
 
-const MOBILE_NAV_ITEMS = NAV_ITEMS.slice(0, 5);
+const MOBILE_NAV_ITEMS = [
+  NAV_ITEMS[0],
+  NAV_ITEMS[2],
+  NAV_ITEMS[3],
+  NAV_ITEMS[4],
+  NAV_ITEMS[5],
+];
 
 export function AppShell({
   chamberName,
@@ -63,6 +74,9 @@ export function AppShell({
             <p className="mt-0.5 truncate text-xs text-[var(--ink-secondary)]">
               {chamberName}
             </p>
+            <div className="mt-3">
+              <GlobalSearch />
+            </div>
           </div>
 
           <nav className="space-y-0.5 px-3 py-4" aria-label="Primary">
@@ -139,14 +153,17 @@ export function AppShell({
               {chamberName}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="rounded p-1.5 text-[var(--ink-secondary)]"
-            aria-label="Sign out"
-          >
-            <SignOut size={18} weight="regular" />
-          </button>
+          <div className="flex items-center gap-1">
+            <GlobalSearch compact />
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="rounded p-1.5 text-[var(--ink-secondary)]"
+              aria-label="Sign out"
+            >
+              <SignOut size={18} weight="regular" />
+            </button>
+          </div>
         </header>
 
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
