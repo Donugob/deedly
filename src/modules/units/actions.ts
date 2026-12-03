@@ -8,6 +8,7 @@ import { auditLogs, units } from "@/db/schema";
 import { parseMajorToMinor } from "@/lib/money";
 import { assertPermission } from "@/lib/rbac";
 import { requireChamberContext } from "@/lib/session";
+import { formStr } from "@/lib/utils";
 
 const unitSchema = z.object({
   propertyId: z.string().uuid(),
@@ -31,12 +32,14 @@ export async function createUnitAction(
   assertPermission(ctx.role, "unit:write");
 
   const parsed = unitSchema.safeParse({
-    propertyId: formData.get("propertyId"),
-    unitLabel: formData.get("unitLabel"),
-    unitCategory: formData.get("unitCategory") || "RESIDENTIAL",
-    currency: formData.get("currency") || ctx.chamber.defaultCurrency,
-    targetAnnualRent: formData.get("targetAnnualRent"),
-    availabilityOverride: formData.get("availabilityOverride") || "NONE",
+    propertyId: formStr(formData, "propertyId"),
+    unitLabel: formStr(formData, "unitLabel"),
+    unitCategory: formStr(formData, "unitCategory") || "RESIDENTIAL",
+    currency: (
+      formStr(formData, "currency") || ctx.chamber.defaultCurrency
+    ).trim(),
+    targetAnnualRent: formStr(formData, "targetAnnualRent"),
+    availabilityOverride: formStr(formData, "availabilityOverride") || "NONE",
   });
 
   if (!parsed.success) {

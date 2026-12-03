@@ -1,142 +1,459 @@
 "use client";
 
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bank,
+  Buildings,
+  Check,
+  Scales,
+} from "@phosphor-icons/react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FieldLabel, Input, Select, Textarea } from "@/components/ui/input";
 import { createChamberAction } from "@/modules/chambers/actions";
 
+const STEPS = [
+  { id: 1, title: "Identity", icon: Buildings },
+  { id: 2, title: "Defaults", icon: Scales },
+  { id: 3, title: "Trust bank", icon: Bank },
+] as const;
+
+interface OnboardingValues {
+  name: string;
+  email: string;
+  phone: string;
+  rcNumber: string;
+  defaultCurrency: "NGN" | "USD" | "GBP" | "EUR";
+  defaultCommissionPercent: string;
+  address: string;
+  letterheadHeader: string;
+  bankName: string;
+  bankAccountNumber: string;
+  bankAccountName: string;
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export default function OnboardingPage() {
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  async function handleSubmit(formData: FormData) {
+  const [values, setValues] = useState<OnboardingValues>({
+    name: "",
+    email: "",
+    phone: "",
+    rcNumber: "",
+    defaultCurrency: "NGN",
+    defaultCommissionPercent: "10",
+    address: "",
+    letterheadHeader: "",
+    bankName: "",
+    bankAccountNumber: "",
+    bankAccountName: "",
+  });
+
+  function updateField<K extends keyof OnboardingValues>(
+    key: K,
+    value: OnboardingValues[K],
+  ) {
+    setValues((prev) => ({ ...prev, [key]: value }));
+    if (error) setError(null);
+  }
+
+  function validateStep(current: 1 | 2 | 3): string | null {
+    if (current === 1) {
+      if (values.name.trim().length < 2) {
+        return "Enter your chamber or law firm name (at least 2 characters).";
+      }
+      if (!EMAIL_RE.test(values.email.trim())) {
+        return "Enter a valid official chamber email address.";
+      }
+    }
+    if (current === 2) {
+      const pct = Number(values.defaultCommissionPercent);
+      if (Number.isNaN(pct) || pct < 0 || pct > 100) {
+        return "Default management fee must be between 0% and 100%.";
+      }
+    }
+    return null;
+  }
+
+  function handleNext() {
+    const err = validateStep(step);
+    if (err) {
+      setError(err);
+      return;
+    }
+    setError(null);
+    setStep((prev) => (prev === 1 ? 2 : 3));
+  }
+
+  function handleBack() {
+    setError(null);
+    setStep((prev) => (prev === 3 ? 2 : 1));
+  }
+
+  async function handleFinalSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (step !== 3) {
+      handleNext();
+      return;
+    }
+
+    const err1 = validateStep(1);
+    if (err1) {
+      setStep(1);
+      setError(err1);
+      return;
+    }
+    const err2 = validateStep(2);
+    if (err2) {
+      setStep(2);
+      setError(err2);
+      return;
+    }
+
     setError(null);
     setLoading(true);
-    const res = await createChamberAction(formData);
-    if (res && !res.ok) {
-      setError(res.error);
+
+    const formData = new FormData();
+    formData.set("name", values.name.trim());
+    formData.set("email", values.email.trim());
+    formData.set("phone", values.phone.trim());
+    formData.set("rcNumber", values.rcNumber.trim());
+    formData.set("defaultCurrency", values.defaultCurrency);
+    formData.set(
+      "defaultCommissionPercent",
+      values.defaultCommissionPercent.trim() || "10",
+    );
+    formData.set("address", values.address.trim());
+    formData.set("letterheadHeader", values.letterheadHeader.trim());
+    formData.set("letterheadFooter", "");
+    formData.set("bankName", values.bankName.trim());
+    formData.set("bankAccountNumber", values.bankAccountNumber.trim());
+    formData.set("bankAccountName", values.bankAccountName.trim());
+
+    try {
+      const res = await createChamberAction(formData);
+      if (res && !res.ok) {
+        setError(res.error);
+        setLoading(false);
+      }
+    } catch (err) {
+      // Next.js redirect() throws a special NEXT_REDIRECT error on success;
+      // only show an error if it is a genuine failure
+      const digest = (err as { digest?: string })?.digest;
+      if (typeof digest === "string" && digest.startsWith("NEXT_REDIRECT")) {
+        throw err;
+      }
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to create chamber workspace. Please try again.",
+      );
       setLoading(false);
     }
   }
 
   return (
     <div>
-      <h1 className="text-base font-semibold text-[var(--ink-primary)]">
-        Configure your chamber workspace
-      </h1>
-      <p className="mt-1 text-sm text-[var(--ink-secondary)]">
-        These details appear on serialized rent receipts and client remittance
-        statements.
-      </p>
+      <div className="mb-5">
+        <h1 className="text-base font-semibold text-[var(--ink-primary)]">
+          Set up your chamber workspace
+        </h1>
+        <p className="mt-1 text-xs text-[var(--ink-secondary)]">
+          Step {step} of {STEPS.length} — These details appear on serialized
+          rent receipts, statutory notices, and remittance statements.
+        </p>
 
-      <form action={handleSubmit} className="mt-5 space-y-4">
-        <div>
-          <FieldLabel htmlFor="name" required>
-            Chamber / firm name
-          </FieldLabel>
-          <Input
-            id="name"
-            name="name"
-            required
-            placeholder="Okafor & Associates Legal Practitioners"
-          />
-        </div>
+        {/* Step Indicator */}
+        <ol className="mt-4 grid grid-cols-3 gap-2" aria-label="Setup steps">
+          {STEPS.map((item) => {
+            const Icon = item.icon;
+            const isComplete = step > item.id;
+            const isActive = step === item.id;
+            return (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (item.id < step) {
+                      setError(null);
+                      setStep(item.id);
+                    }
+                  }}
+                  disabled={item.id > step}
+                  className={`flex w-full items-center gap-2 rounded-md border px-2.5 py-2 text-left text-xs font-medium transition-colors ${
+                    isActive
+                      ? "border-[var(--accent-chambers)] bg-[var(--surface-subtle)] text-[var(--accent-chambers)]"
+                      : isComplete
+                        ? "border-[var(--status-active-border)] bg-[var(--status-active-bg)] text-[var(--status-active-fg)] hover:opacity-90"
+                        : "border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-[var(--ink-muted)]"
+                  }`}
+                >
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-current text-[10px]">
+                    {isComplete ? (
+                      <Check size={11} weight="bold" />
+                    ) : (
+                      <Icon size={12} weight="regular" />
+                    )}
+                  </span>
+                  <span className="truncate">{item.title}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <FieldLabel htmlFor="email" required>
-              Official email
-            </FieldLabel>
-            <Input
-              id="email"
-              name="email"
-              type="email"
-              required
-              placeholder="info@okaforlaw.ng"
-            />
-          </div>
-          <div>
-            <FieldLabel htmlFor="phone">Phone number</FieldLabel>
-            <Input id="phone" name="phone" placeholder="+234 803 000 0000" />
-          </div>
-        </div>
+      <form onSubmit={handleFinalSubmit} className="space-y-4">
+        {/* Step 1: Chamber Identity */}
+        {step === 1 ? (
+          <div className="space-y-4">
+            <div>
+              <FieldLabel htmlFor="name" required>
+                Chamber / firm name
+              </FieldLabel>
+              <Input
+                id="name"
+                name="name"
+                required
+                autoFocus
+                value={values.name}
+                onChange={(e) => updateField("name", e.target.value)}
+                placeholder="Okafor & Associates Legal Practitioners"
+              />
+            </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <FieldLabel htmlFor="rcNumber">CAC / BN number</FieldLabel>
-            <Input id="rcNumber" name="rcNumber" placeholder="BN-1234567" />
-          </div>
-          <div>
-            <FieldLabel htmlFor="defaultCommissionPercent">
-              Default management fee (%)
-            </FieldLabel>
-            <Input
-              id="defaultCommissionPercent"
-              name="defaultCommissionPercent"
-              type="number"
-              step="0.25"
-              min="0"
-              max="100"
-              defaultValue="10"
-              className="tabular-nums"
-            />
-          </div>
-        </div>
+            <div>
+              <FieldLabel htmlFor="email" required>
+                Official chamber email
+              </FieldLabel>
+              <Input
+                id="email"
+                name="email"
+                type="email"
+                required
+                value={values.email}
+                onChange={(e) => updateField("email", e.target.value)}
+                placeholder="info@okaforlaw.ng"
+              />
+            </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <FieldLabel htmlFor="defaultCurrency">Default currency</FieldLabel>
-            <Select id="defaultCurrency" name="defaultCurrency" defaultValue="NGN">
-              <option value="NGN">NGN (Nigerian Naira)</option>
-              <option value="USD">USD (US Dollar)</option>
-              <option value="GBP">GBP (British Pound)</option>
-              <option value="EUR">EUR (Euro)</option>
-            </Select>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <FieldLabel htmlFor="phone">Phone number</FieldLabel>
+                <Input
+                  id="phone"
+                  name="phone"
+                  value={values.phone}
+                  onChange={(e) => updateField("phone", e.target.value)}
+                  placeholder="+234 803 000 0000"
+                />
+              </div>
+              <div>
+                <FieldLabel htmlFor="rcNumber">CAC / BN number</FieldLabel>
+                <Input
+                  id="rcNumber"
+                  name="rcNumber"
+                  value={values.rcNumber}
+                  onChange={(e) => updateField("rcNumber", e.target.value)}
+                  placeholder="BN-1234567"
+                />
+              </div>
+            </div>
           </div>
-          <div>
-            <FieldLabel htmlFor="bankName">Client trust bank</FieldLabel>
-            <Input id="bankName" name="bankName" placeholder="GTBank / Zenith" />
-          </div>
-        </div>
+        ) : null}
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <FieldLabel htmlFor="bankAccountNumber">Trust account number</FieldLabel>
-            <Input
-              id="bankAccountNumber"
-              name="bankAccountNumber"
-              placeholder="0123456789"
-              className="tabular-nums"
-            />
-          </div>
-          <div>
-            <FieldLabel htmlFor="bankAccountName">Trust account name</FieldLabel>
-            <Input
-              id="bankAccountName"
-              name="bankAccountName"
-              placeholder="Okafor & Associates Client Account"
-            />
-          </div>
-        </div>
+        {/* Step 2: Fiduciary Defaults & Letterhead */}
+        {step === 2 ? (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <FieldLabel htmlFor="defaultCurrency">
+                  Default currency
+                </FieldLabel>
+                <Select
+                  id="defaultCurrency"
+                  name="defaultCurrency"
+                  value={values.defaultCurrency}
+                  onChange={(e) =>
+                    updateField(
+                      "defaultCurrency",
+                      e.target.value as OnboardingValues["defaultCurrency"],
+                    )
+                  }
+                >
+                  <option value="NGN">NGN (Nigerian Naira)</option>
+                  <option value="USD">USD (US Dollar)</option>
+                  <option value="GBP">GBP (British Pound)</option>
+                  <option value="EUR">EUR (Euro)</option>
+                </Select>
+              </div>
+              <div>
+                <FieldLabel htmlFor="defaultCommissionPercent">
+                  Default management fee (%)
+                </FieldLabel>
+                <Input
+                  id="defaultCommissionPercent"
+                  name="defaultCommissionPercent"
+                  type="number"
+                  step="0.25"
+                  min="0"
+                  max="100"
+                  value={values.defaultCommissionPercent}
+                  onChange={(e) =>
+                    updateField("defaultCommissionPercent", e.target.value)
+                  }
+                  className="tabular-nums"
+                />
+              </div>
+            </div>
 
-        <div>
-          <FieldLabel htmlFor="address">Chamber address</FieldLabel>
-          <Textarea
-            id="address"
-            name="address"
-            placeholder="14 Adeola Odeku Street, Victoria Island, Lagos"
-          />
-        </div>
+            <div>
+              <FieldLabel htmlFor="letterheadHeader">
+                Letterhead descriptor (optional)
+              </FieldLabel>
+              <Input
+                id="letterheadHeader"
+                name="letterheadHeader"
+                value={values.letterheadHeader}
+                onChange={(e) =>
+                  updateField("letterheadHeader", e.target.value)
+                }
+                placeholder="Barristers, Solicitors & Property Consultants"
+              />
+            </div>
+
+            <div>
+              <FieldLabel htmlFor="address">Chamber office address</FieldLabel>
+              <Textarea
+                id="address"
+                name="address"
+                value={values.address}
+                onChange={(e) => updateField("address", e.target.value)}
+                placeholder="14 Adeola Odeku Street, Victoria Island, Lagos"
+              />
+            </div>
+          </div>
+        ) : null}
+
+        {/* Step 3: Client Trust Bank & Summary */}
+        {step === 3 ? (
+          <div className="space-y-4">
+            <p className="text-xs text-[var(--ink-secondary)]">
+              Optional — add your client trust account details now, or skip and
+              configure them anytime in Chamber settings.
+            </p>
+
+            <div>
+              <FieldLabel htmlFor="bankName">Client trust bank</FieldLabel>
+              <Input
+                id="bankName"
+                name="bankName"
+                value={values.bankName}
+                onChange={(e) => updateField("bankName", e.target.value)}
+                placeholder="GTBank / Zenith / Access Bank"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <FieldLabel htmlFor="bankAccountNumber">
+                  Trust account number
+                </FieldLabel>
+                <Input
+                  id="bankAccountNumber"
+                  name="bankAccountNumber"
+                  value={values.bankAccountNumber}
+                  onChange={(e) =>
+                    updateField("bankAccountNumber", e.target.value)
+                  }
+                  placeholder="0123456789"
+                  className="tabular-nums"
+                />
+              </div>
+              <div>
+                <FieldLabel htmlFor="bankAccountName">
+                  Trust account name
+                </FieldLabel>
+                <Input
+                  id="bankAccountName"
+                  name="bankAccountName"
+                  value={values.bankAccountName}
+                  onChange={(e) =>
+                    updateField("bankAccountName", e.target.value)
+                  }
+                  placeholder="Okafor & Associates Client Account"
+                />
+              </div>
+            </div>
+
+            {/* Compact Review Box */}
+            <div className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3 text-xs">
+              <p className="font-semibold text-[var(--ink-primary)]">
+                Workspace summary
+              </p>
+              <dl className="mt-2 space-y-1 text-[var(--ink-secondary)]">
+                <div className="flex justify-between gap-2">
+                  <dt>Chamber</dt>
+                  <dd className="truncate font-medium text-[var(--ink-primary)]">
+                    {values.name}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt>Email</dt>
+                  <dd className="truncate font-medium text-[var(--ink-primary)]">
+                    {values.email}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt>Currency &amp; fee</dt>
+                  <dd className="tabular-nums font-medium text-[var(--ink-primary)]">
+                    {values.defaultCurrency} ·{" "}
+                    {values.defaultCommissionPercent || "10"}%
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+        ) : null}
 
         {error ? (
-          <p className="rounded bg-[var(--status-overdue-bg)] px-3 py-2 text-xs text-[var(--status-overdue-fg)]">
+          <p className="rounded-md border border-[var(--status-overdue-border)] bg-[var(--status-overdue-bg)] px-3 py-2 text-xs font-medium text-[var(--status-overdue-fg)]">
             {error}
           </p>
         ) : null}
 
-        <Button type="submit" disabled={loading} className="w-full">
-          {loading ? "Creating chamber..." : "Create chamber workspace"}
-        </Button>
+        {/* Wizard Navigation Footer */}
+        <div className="flex items-center justify-between gap-3 pt-2">
+          {step > 1 ? (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleBack}
+              disabled={loading}
+            >
+              <ArrowLeft size={15} weight="regular" />
+              Back
+            </Button>
+          ) : (
+            <span />
+          )}
+
+          {step < 3 ? (
+            <Button type="button" onClick={handleNext}>
+              Continue
+              <ArrowRight size={15} weight="regular" />
+            </Button>
+          ) : (
+            <Button type="submit" disabled={loading}>
+              {loading ? "Creating chamber..." : "Create chamber workspace"}
+            </Button>
+          )}
+        </div>
       </form>
     </div>
   );

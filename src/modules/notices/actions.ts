@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withChamberContext } from "@/db";
 import { requireChamberContext } from "@/lib/session";
+import { formStr } from "@/lib/utils";
 import {
   draftNotice,
   markNoticeServed,
@@ -36,11 +37,11 @@ export async function draftNoticeAction(
 ): Promise<NoticeActionResult<{ id: string }>> {
   const ctx = await requireChamberContext();
   const parsed = draftSchema.safeParse({
-    tenancyId: formData.get("tenancyId"),
-    noticeType: formData.get("noticeType"),
-    landlordInstructionRef: formData.get("landlordInstructionRef"),
-    expiresDate: formData.get("expiresDate"),
-    notes: formData.get("notes"),
+    tenancyId: formStr(formData, "tenancyId"),
+    noticeType: formStr(formData, "noticeType"),
+    landlordInstructionRef: formStr(formData, "landlordInstructionRef"),
+    expiresDate: formStr(formData, "expiresDate"),
+    notes: formStr(formData, "notes"),
   });
 
   if (!parsed.success) {
@@ -122,12 +123,12 @@ export async function markNoticeServedAction(
 ): Promise<NoticeActionResult> {
   const ctx = await requireChamberContext();
   const parsed = serveSchema.safeParse({
-    noticeId: formData.get("noticeId"),
-    tenancyId: formData.get("tenancyId"),
-    servedDate: formData.get("servedDate"),
-    expiresDate: formData.get("expiresDate"),
-    serviceMethod: formData.get("serviceMethod"),
-    servedByName: formData.get("servedByName"),
+    noticeId: formStr(formData, "noticeId"),
+    tenancyId: formStr(formData, "tenancyId"),
+    servedDate: formStr(formData, "servedDate"),
+    expiresDate: formStr(formData, "expiresDate"),
+    serviceMethod: formStr(formData, "serviceMethod"),
+    servedByName: formStr(formData, "servedByName"),
   });
 
   if (!parsed.success) {

@@ -13,7 +13,7 @@ import {
   requireChamberContext,
   requireSession,
 } from "@/lib/session";
-import { slugify } from "@/lib/utils";
+import { formStr, slugify } from "@/lib/utils";
 
 const chamberSchema = z.object({
   name: z.string().trim().min(2, "Chamber name is required").max(255),
@@ -43,24 +43,26 @@ export async function createChamberAction(
 ): Promise<ActionResult<{ chamberId: string }>> {
   const session = await requireSession();
   const parsed = chamberSchema.safeParse({
-    name: formData.get("name"),
-    rcNumber: formData.get("rcNumber"),
-    email: formData.get("email"),
-    phone: formData.get("phone"),
-    address: formData.get("address"),
-    letterheadHeader: formData.get("letterheadHeader"),
-    letterheadFooter: formData.get("letterheadFooter"),
-    bankName: formData.get("bankName"),
-    bankAccountNumber: formData.get("bankAccountNumber"),
-    bankAccountName: formData.get("bankAccountName"),
-    defaultCurrency: formData.get("defaultCurrency") || "NGN",
-    defaultCommissionPercent: formData.get("defaultCommissionPercent") || "10",
+    name: formStr(formData, "name"),
+    rcNumber: formStr(formData, "rcNumber"),
+    email: formStr(formData, "email"),
+    phone: formStr(formData, "phone"),
+    address: formStr(formData, "address"),
+    letterheadHeader: formStr(formData, "letterheadHeader"),
+    letterheadFooter: formStr(formData, "letterheadFooter"),
+    bankName: formStr(formData, "bankName"),
+    bankAccountNumber: formStr(formData, "bankAccountNumber"),
+    bankAccountName: formStr(formData, "bankAccountName"),
+    defaultCurrency: (formStr(formData, "defaultCurrency") || "NGN").trim(),
+    defaultCommissionPercent: formStr(formData, "defaultCommissionPercent") || "10",
   });
 
   if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const field = issue?.path?.length ? `${issue.path.join(".")}: ` : "";
     return {
       ok: false,
-      error: parsed.error.issues[0]?.message ?? "Invalid chamber details.",
+      error: issue ? `${field}${issue.message}` : "Invalid chamber details.",
     };
   }
 
@@ -125,26 +127,30 @@ export async function updateChamberSettingsAction(
   assertPermission(ctx.role, "chamber:manage");
 
   const parsed = chamberSchema.safeParse({
-    name: formData.get("name"),
-    rcNumber: formData.get("rcNumber"),
-    email: formData.get("email"),
-    phone: formData.get("phone"),
-    address: formData.get("address"),
-    letterheadHeader: formData.get("letterheadHeader"),
-    letterheadFooter: formData.get("letterheadFooter"),
-    bankName: formData.get("bankName"),
-    bankAccountNumber: formData.get("bankAccountNumber"),
-    bankAccountName: formData.get("bankAccountName"),
-    defaultCurrency: formData.get("defaultCurrency") || ctx.chamber.defaultCurrency,
+    name: formStr(formData, "name"),
+    rcNumber: formStr(formData, "rcNumber"),
+    email: formStr(formData, "email"),
+    phone: formStr(formData, "phone"),
+    address: formStr(formData, "address"),
+    letterheadHeader: formStr(formData, "letterheadHeader"),
+    letterheadFooter: formStr(formData, "letterheadFooter"),
+    bankName: formStr(formData, "bankName"),
+    bankAccountNumber: formStr(formData, "bankAccountNumber"),
+    bankAccountName: formStr(formData, "bankAccountName"),
+    defaultCurrency: (
+      formStr(formData, "defaultCurrency") || ctx.chamber.defaultCurrency
+    ).trim(),
     defaultCommissionPercent:
-      formData.get("defaultCommissionPercent") ||
+      formStr(formData, "defaultCommissionPercent") ||
       String(ctx.chamber.defaultCommissionBps / 100),
   });
 
   if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const field = issue?.path?.length ? `${issue.path.join(".")}: ` : "";
     return {
       ok: false,
-      error: parsed.error.issues[0]?.message ?? "Invalid chamber settings.",
+      error: issue ? `${field}${issue.message}` : "Invalid chamber settings.",
     };
   }
 

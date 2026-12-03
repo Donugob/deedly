@@ -5,6 +5,7 @@ import { z } from "zod";
 import { withChamberContext } from "@/db";
 import { parseMajorToMinor } from "@/lib/money";
 import { requireChamberContext } from "@/lib/session";
+import { formStr } from "@/lib/utils";
 import { logPropertyExpense } from "./expense-service";
 
 export type ExpenseActionResult =
@@ -33,14 +34,16 @@ export async function logPropertyExpenseAction(
 ): Promise<ExpenseActionResult> {
   const ctx = await requireChamberContext();
   const parsed = expenseSchema.safeParse({
-    propertyId: formData.get("propertyId"),
-    currency: formData.get("currency") || ctx.chamber.defaultCurrency,
-    amountMajor: formData.get("amountMajor"),
-    expenseInstructionRef: formData.get("expenseInstructionRef"),
-    description: formData.get("description"),
-    paymentMethod: formData.get("paymentMethod"),
-    bankReference: formData.get("bankReference"),
-    transactionDate: formData.get("transactionDate"),
+    propertyId: formStr(formData, "propertyId"),
+    currency: (
+      formStr(formData, "currency") || ctx.chamber.defaultCurrency
+    ).trim(),
+    amountMajor: formStr(formData, "amountMajor"),
+    expenseInstructionRef: formStr(formData, "expenseInstructionRef"),
+    description: formStr(formData, "description"),
+    paymentMethod: formStr(formData, "paymentMethod"),
+    bankReference: formStr(formData, "bankReference"),
+    transactionDate: formStr(formData, "transactionDate"),
   });
 
   if (!parsed.success) {

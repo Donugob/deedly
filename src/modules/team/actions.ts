@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { CHAMBER_ROLES } from "@/lib/rbac";
 import { requireChamberContext } from "@/lib/session";
+import { formStr } from "@/lib/utils";
 import {
   addChamberMember,
   setMemberActiveStatus,
@@ -25,9 +26,9 @@ export async function addMemberAction(
 ): Promise<TeamActionResult> {
   const ctx = await requireChamberContext();
   const parsed = addSchema.safeParse({
-    fullName: formData.get("fullName"),
-    email: formData.get("email"),
-    role: formData.get("role"),
+    fullName: formStr(formData, "fullName"),
+    email: formStr(formData, "email"),
+    role: formStr(formData, "role"),
   });
 
   if (!parsed.success) {

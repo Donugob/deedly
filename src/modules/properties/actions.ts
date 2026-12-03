@@ -8,6 +8,7 @@ import { auditLogs, properties, units } from "@/db/schema";
 import { parseMajorToMinor } from "@/lib/money";
 import { assertPermission } from "@/lib/rbac";
 import { requireChamberContext } from "@/lib/session";
+import { formStr } from "@/lib/utils";
 
 const SINGLE_UNIT_PROPERTY_TYPES = new Set([
   "DUPLEX",
@@ -58,18 +59,18 @@ export async function createPropertyAction(
   assertPermission(ctx.role, "property:write");
 
   const parsed = propertySchema.safeParse({
-    clientId: formData.get("clientId"),
-    title: formData.get("title"),
-    propertyType: formData.get("propertyType"),
-    addressLine: formData.get("addressLine"),
-    lga: formData.get("lga"),
-    city: formData.get("city"),
-    state: formData.get("state"),
-    titleDocumentType: formData.get("titleDocumentType"),
-    titleRegistrationDetails: formData.get("titleRegistrationDetails"),
-    surveyPlanNumber: formData.get("surveyPlanNumber"),
-    defaultUnitRent: formData.get("defaultUnitRent"),
-    notes: formData.get("notes"),
+    clientId: formStr(formData, "clientId"),
+    title: formStr(formData, "title"),
+    propertyType: formStr(formData, "propertyType"),
+    addressLine: formStr(formData, "addressLine"),
+    lga: formStr(formData, "lga"),
+    city: formStr(formData, "city"),
+    state: formStr(formData, "state"),
+    titleDocumentType: formStr(formData, "titleDocumentType"),
+    titleRegistrationDetails: formStr(formData, "titleRegistrationDetails"),
+    surveyPlanNumber: formStr(formData, "surveyPlanNumber"),
+    defaultUnitRent: formStr(formData, "defaultUnitRent"),
+    notes: formStr(formData, "notes"),
   });
 
   if (!parsed.success) {

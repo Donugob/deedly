@@ -6,6 +6,7 @@ import { withChamberContext } from "@/db";
 import { parseMajorToMinor, serializeMinor } from "@/lib/money";
 import { assertPermission } from "@/lib/rbac";
 import { requireChamberContext } from "@/lib/session";
+import { formStr } from "@/lib/utils";
 import { logRentPayment, voidLedgerGroup } from "./service";
 
 const logPaymentSchema = z.object({
@@ -43,16 +44,16 @@ export async function logRentPaymentAction(formData: FormData): Promise<
   assertPermission(ctx.role, "payment:log");
 
   const parsed = logPaymentSchema.safeParse({
-    tenancyId: formData.get("tenancyId"),
-    rentCycleId: formData.get("rentCycleId"),
-    amountPaid: formData.get("amountPaid"),
-    paymentMethod: formData.get("paymentMethod") || "BANK_TRANSFER",
-    bankReference: formData.get("bankReference"),
-    transactionDate: formData.get("transactionDate"),
-    description: formData.get("description"),
-    idempotencyKey: formData.get("idempotencyKey"),
+    tenancyId: formStr(formData, "tenancyId"),
+    rentCycleId: formStr(formData, "rentCycleId"),
+    amountPaid: formStr(formData, "amountPaid"),
+    paymentMethod: formStr(formData, "paymentMethod") || "BANK_TRANSFER",
+    bankReference: formStr(formData, "bankReference"),
+    transactionDate: formStr(formData, "transactionDate"),
+    description: formStr(formData, "description"),
+    idempotencyKey: formStr(formData, "idempotencyKey"),
     forceAdvanceWithWaiver: formData.get("forceAdvanceWithWaiver") === "on",
-    waivedReason: formData.get("waivedReason"),
+    waivedReason: formStr(formData, "waivedReason"),
   });
 
   if (!parsed.success) {

@@ -7,6 +7,7 @@ import { withChamberContext } from "@/db";
 import { auditLogs, clients } from "@/db/schema";
 import { assertPermission } from "@/lib/rbac";
 import { requireChamberContext } from "@/lib/session";
+import { formStr } from "@/lib/utils";
 
 const clientSchema = z.object({
   clientType: z.enum(["INDIVIDUAL", "CORPORATE", "ESTATE_TRUST"]),
@@ -43,18 +44,20 @@ export async function createClientAction(
   assertPermission(ctx.role, "client:write");
 
   const parsed = clientSchema.safeParse({
-    clientType: formData.get("clientType") || "INDIVIDUAL",
-    fullName: formData.get("fullName"),
-    email: formData.get("email"),
-    phone: formData.get("phone"),
-    secondaryPhone: formData.get("secondaryPhone"),
-    residentialAddress: formData.get("residentialAddress"),
-    preferredCurrency: formData.get("preferredCurrency") || ctx.chamber.defaultCurrency,
-    bankName: formData.get("bankName"),
-    accountNumber: formData.get("accountNumber"),
-    accountName: formData.get("accountName"),
-    customCommissionPercent: formData.get("customCommissionPercent")?.toString() ?? "",
-    notes: formData.get("notes"),
+    clientType: formStr(formData, "clientType") || "INDIVIDUAL",
+    fullName: formStr(formData, "fullName"),
+    email: formStr(formData, "email"),
+    phone: formStr(formData, "phone"),
+    secondaryPhone: formStr(formData, "secondaryPhone"),
+    residentialAddress: formStr(formData, "residentialAddress"),
+    preferredCurrency: (
+      formStr(formData, "preferredCurrency") || ctx.chamber.defaultCurrency
+    ).trim(),
+    bankName: formStr(formData, "bankName"),
+    accountNumber: formStr(formData, "accountNumber"),
+    accountName: formStr(formData, "accountName"),
+    customCommissionPercent: formStr(formData, "customCommissionPercent"),
+    notes: formStr(formData, "notes"),
   });
 
   if (!parsed.success) {
@@ -114,18 +117,20 @@ export async function updateClientAction(
   assertPermission(ctx.role, "client:write");
 
   const parsed = clientSchema.safeParse({
-    clientType: formData.get("clientType") || "INDIVIDUAL",
-    fullName: formData.get("fullName"),
-    email: formData.get("email"),
-    phone: formData.get("phone"),
-    secondaryPhone: formData.get("secondaryPhone"),
-    residentialAddress: formData.get("residentialAddress"),
-    preferredCurrency: formData.get("preferredCurrency") || ctx.chamber.defaultCurrency,
-    bankName: formData.get("bankName"),
-    accountNumber: formData.get("accountNumber"),
-    accountName: formData.get("accountName"),
-    customCommissionPercent: formData.get("customCommissionPercent")?.toString() ?? "",
-    notes: formData.get("notes"),
+    clientType: formStr(formData, "clientType") || "INDIVIDUAL",
+    fullName: formStr(formData, "fullName"),
+    email: formStr(formData, "email"),
+    phone: formStr(formData, "phone"),
+    secondaryPhone: formStr(formData, "secondaryPhone"),
+    residentialAddress: formStr(formData, "residentialAddress"),
+    preferredCurrency: (
+      formStr(formData, "preferredCurrency") || ctx.chamber.defaultCurrency
+    ).trim(),
+    bankName: formStr(formData, "bankName"),
+    accountNumber: formStr(formData, "accountNumber"),
+    accountName: formStr(formData, "accountName"),
+    customCommissionPercent: formStr(formData, "customCommissionPercent"),
+    notes: formStr(formData, "notes"),
   });
 
   if (!parsed.success) {

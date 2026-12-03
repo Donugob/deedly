@@ -7,6 +7,7 @@ import { TENANCY_TYPES } from "@/lib/dates";
 import { parseMajorToMinor } from "@/lib/money";
 import { assertPermission } from "@/lib/rbac";
 import { requireChamberContext } from "@/lib/session";
+import { formStr } from "@/lib/utils";
 import { assignTenancy } from "./service";
 
 const assignTenancySchema = z.object({
@@ -61,29 +62,29 @@ export async function assignTenancyAction(
   assertPermission(ctx.role, "tenancy:write");
 
   const parsed = assignTenancySchema.safeParse({
-    unitId: formData.get("unitId"),
-    tenantFullName: formData.get("tenantFullName"),
-    tenantPhone: formData.get("tenantPhone"),
-    tenantWhatsapp: formData.get("tenantWhatsapp"),
-    tenantEmail: formData.get("tenantEmail"),
-    occupationOrBusiness: formData.get("occupationOrBusiness"),
-    guarantorName: formData.get("guarantorName"),
-    guarantorPhone: formData.get("guarantorPhone"),
-    idType: formData.get("idType"),
-    idNumber: formData.get("idNumber"),
-    tenancyType: formData.get("tenancyType") || "YEARLY",
-    agreedRent: formData.get("agreedRent"),
-    serviceCharge: formData.get("serviceCharge"),
-    cautionDeposit: formData.get("cautionDeposit"),
-    agencyFee: formData.get("agencyFee"),
-    legalFee: formData.get("legalFee"),
+    unitId: formStr(formData, "unitId"),
+    tenantFullName: formStr(formData, "tenantFullName"),
+    tenantPhone: formStr(formData, "tenantPhone"),
+    tenantWhatsapp: formStr(formData, "tenantWhatsapp"),
+    tenantEmail: formStr(formData, "tenantEmail"),
+    occupationOrBusiness: formStr(formData, "occupationOrBusiness"),
+    guarantorName: formStr(formData, "guarantorName"),
+    guarantorPhone: formStr(formData, "guarantorPhone"),
+    idType: formStr(formData, "idType"),
+    idNumber: formStr(formData, "idNumber"),
+    tenancyType: formStr(formData, "tenancyType") || "YEARLY",
+    agreedRent: formStr(formData, "agreedRent"),
+    serviceCharge: formStr(formData, "serviceCharge"),
+    cautionDeposit: formStr(formData, "cautionDeposit"),
+    agencyFee: formStr(formData, "agencyFee"),
+    legalFee: formStr(formData, "legalFee"),
     cautionDepositCollected: formData.get("cautionDepositCollected") === "on",
     serviceChargeCollected: formData.get("serviceChargeCollected") === "on",
-    startDate: formData.get("startDate"),
-    customEndDate: formData.get("customEndDate"),
-    nextRentReviewDate: formData.get("nextRentReviewDate"),
-    paymentMethod: formData.get("paymentMethod"),
-    bankReference: formData.get("bankReference"),
+    startDate: formStr(formData, "startDate"),
+    customEndDate: formStr(formData, "customEndDate"),
+    nextRentReviewDate: formStr(formData, "nextRentReviewDate"),
+    paymentMethod: formStr(formData, "paymentMethod"),
+    bankReference: formStr(formData, "bankReference"),
   });
 
   if (!parsed.success) {
