@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getSupportUrl } from "@/lib/env";
 import { hasPermission } from "@/lib/rbac";
 import { requireChamberContext } from "@/lib/session";
@@ -6,12 +7,34 @@ import { ChamberSettingsForm } from "@/modules/chambers/settings-form";
 export default async function SettingsPage() {
   const ctx = await requireChamberContext();
   const canManage = hasPermission(ctx.role, "chamber:manage");
+  const canReadAudit =
+    hasPermission(ctx.role, "audit:read_all") ||
+    hasPermission(ctx.role, "audit:read_financial");
   const supportUrl = getSupportUrl();
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div className="border-b border-[var(--border-hairline)] pb-4">
-        <h1 className="text-xl font-semibold tracking-tight text-[var(--ink-primary)]">
+        <div className="flex flex-wrap items-center gap-4 text-xs">
+          <span className="font-semibold text-[var(--accent-chambers)]">
+            Chamber profile
+          </span>
+          <Link
+            href="/settings/team"
+            className="text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+          >
+            Team &amp; roles
+          </Link>
+          {canReadAudit ? (
+            <Link
+              href="/settings/audit-logs"
+              className="text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+            >
+              Audit logs
+            </Link>
+          ) : null}
+        </div>
+        <h1 className="mt-2 text-xl font-semibold tracking-tight text-[var(--ink-primary)]">
           Chamber settings
         </h1>
         <p className="mt-1 text-sm text-[var(--ink-secondary)]">

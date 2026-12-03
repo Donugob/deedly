@@ -1,8 +1,10 @@
 "use client";
 
 import {
+  Bank,
   Buildings,
   Coffee,
+  FolderLock,
   Gavel,
   GearSix,
   House,
@@ -26,6 +28,8 @@ const NAV_ITEMS = [
   { href: "/tenancies", label: "Tenancies", shortLabel: "Tenancies", icon: Key },
   { href: "/notices", label: "Statutory notices", shortLabel: "Notices", icon: Gavel },
   { href: "/ledger", label: "Trust ledger", shortLabel: "Ledger", icon: Receipt },
+  { href: "/remittances", label: "Remittances", shortLabel: "Remit", icon: Bank },
+  { href: "/vault", label: "Document vault", shortLabel: "Vault", icon: FolderLock },
   { href: "/import", label: "CSV import", shortLabel: "Import", icon: UploadSimple },
   { href: "/settings", label: "Chamber settings", shortLabel: "Settings", icon: GearSix },
 ];

@@ -1,0 +1,91 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { withChamberContext } from "@/db";
+import { parseMajorToMinor } from "@/lib/money";
+import { requireChamberContext } from "@/lib/session";
+import { logPropertyExpense } from "./expense-service";
+
+export type ExpenseActionResult =
+  | { ok: true; entryId: string }
+  | { ok: false; error: string };
+
+const expenseSchema = z.object({
+  propertyId: z.string().uuid("Select a valid property"),
+  currency: z.enum(["NGN", "USD", "GBP", "EUR"]).default("NGN"),
+  amountMajor: z.string().trim().min(1, "Expense amount is required"),
+  expenseInstructionRef: z
+    .string()
+    .trim()
+    .min(2, "Landlord instruction reference is required")
+    .max(255),
+  description: z.string().trim().min(3, "Description is required").max(500),
+  paymentMethod: z.string().trim().max(50).optional().or(z.literal("")),
+  bankReference: z.string().trim().max(120).optional().or(z.literal("")),
+  transactionDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Valid transaction date required"),
+});
+
+export async function logPropertyExpenseAction(
+  formData: FormData,
+): Promise<ExpenseActionResult> {
+  const ctx = await requireChamberContext();
+  const parsed = expenseSchema.safeParse({
+    propertyId: formData.get("propertyId"),
+    currency: formData.get("currency") || ctx.chamber.defaultCurrency,
+    amountMajor: formData.get("amountMajor"),
+    expenseInstructionRef: formData.get("expenseInstructionRef"),
+    description: formData.get("description"),
+    paymentMethod: formData.get("paymentMethod"),
+    bankReference: formData.get("bankReference"),
+    transactionDate: formData.get("transactionDate"),
+  });
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid expense details.",
+    };
+  }
+
+  let amountMinor: bigint;
+  try {
+    amountMinor = parseMajorToMinor(parsed.data.amountMajor);
+  } catch (err) {
+    return {
+      ok: false,
+      error: (err as Error).message || "Invalid expense amount.",
+    };
+  }
+
+  try {
+    const entry = await withChamberContext(ctx.chamber.id, (tx) =>
+      logPropertyExpense(tx, {
+        chamberId: ctx.chamber.id,
+        actorUserId: ctx.user.id,
+        role: ctx.role,
+        propertyId: parsed.data.propertyId,
+        currency: parsed.data.currency,
+        amountMinor,
+        expenseInstructionRef: parsed.data.expenseInstructionRef,
+        description: parsed.data.description,
+        paymentMethod: parsed.data.paymentMethod || null,
+        bankReference: parsed.data.bankReference || null,
+        transactionDate: parsed.data.transactionDate,
+      }),
+    );
+
+    revalidatePath("/ledger");
+    revalidatePath(`/properties/${parsed.data.propertyId}`);
+    revalidatePath("/remittances");
+    revalidatePath("/");
+    return { ok: true, entryId: entry.id };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Unable to record expense.",
+    };
+  }
+}

@@ -1,0 +1,238 @@
+"use client";
+
+import { CloudArrowUp, LockKey } from "@phosphor-icons/react";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { Button } from "@/components/ui/button";
+import { FieldLabel, Select } from "@/components/ui/input";
+import type { UploadAuthParams } from "@/lib/storage";
+import { confirmDocumentUploadAction } from "./actions";
+
+const CATEGORY_OPTIONS = [
+  { value: "TITLE_DEED", label: "Title deed / C of O" },
+  { value: "POWER_OF_ATTORNEY", label: "Power of Attorney" },
+  { value: "SURVEY_PLAN", label: "Survey plan" },
+  { value: "TENANCY_AGREEMENT", label: "Executed tenancy agreement" },
+  { value: "QUIT_NOTICE", label: "Notice to Quit (signed copy)" },
+  { value: "SEVEN_DAY_NOTICE", label: "7-Day Notice of Owner's Intention" },
+  { value: "PROOF_OF_SERVICE", label: "Proof / Affidavit of service" },
+  { value: "LANDLORD_INSTRUCTION", label: "Landlord written instruction" },
+  { value: "PAYMENT_RECEIPT", label: "Payment receipt / teller" },
+  { value: "EXPENSE_INVOICE", label: "Property expense invoice" },
+  { value: "REMITTANCE_STATEMENT", label: "Remittance statement / proof" },
+  { value: "ID_CARD", label: "Tenant / Landlord ID (KYC)" },
+  { value: "OTHER", label: "Other legal instrument" },
+] as const;
+
+const ALLOWED_TYPES = new Set([
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+
+async function computeSha256Hex(file: File): Promise<string | null> {
+  if (!globalThis.crypto?.subtle) return null;
+  const buffer = await file.arrayBuffer();
+  const hashBuffer = await crypto.subtle.digest("SHA-256", buffer);
+  return Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+export function VaultUploader({
+  properties,
+  defaultPropertyId,
+  defaultTenancyId,
+}: {
+  properties?: Array<{ id: string; title: string }>;
+  defaultPropertyId?: string;
+  defaultTenancyId?: string;
+}) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [propertyId, setPropertyId] = useState(defaultPropertyId ?? "");
+  const [category, setCategory] = useState<
+    (typeof CATEGORY_OPTIONS)[number]["value"]
+  >(defaultTenancyId ? "TENANCY_AGREEMENT" : "TITLE_DEED");
+  const [file, setFile] = useState<File | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  function handleUpload(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setStatusMsg(null);
+
+    if (!file) {
+      setError("Choose a PDF or image file to upload.");
+      return;
+    }
+    if (!ALLOWED_TYPES.has(file.type)) {
+      setError("Only PDF, JPEG, PNG, and WebP files are accepted.");
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      setError("File exceeds the 25 MB vault limit.");
+      return;
+    }
+    const targetPropertyId = defaultPropertyId || propertyId;
+    if (!targetPropertyId && !defaultTenancyId) {
+      setError("Select a property to link this document to.");
+      return;
+    }
+
+    startTransition(async () => {
+      try {
+        setStatusMsg("Authorizing private upload...");
+        const authRes = await fetch("/api/vault/auth-params", {
+          method: "POST",
+        });
+        if (!authRes.ok) {
+          const body = (await authRes.json().catch(() => ({}))) as {
+            error?: string;
+          };
+          throw new Error(body.error || "Unable to authorize vault upload.");
+        }
+        const auth = (await authRes.json()) as UploadAuthParams;
+
+        const checksum = await computeSha256Hex(file);
+
+        setStatusMsg("Encrypting & uploading directly to private vault...");
+        const uploadForm = new FormData();
+        uploadForm.append("file", file);
+        uploadForm.append("fileName", file.name);
+        uploadForm.append("publicKey", auth.publicKey);
+        uploadForm.append("signature", auth.signature);
+        uploadForm.append("expire", String(auth.expire));
+        uploadForm.append("token", auth.token);
+        uploadForm.append("folder", auth.folder);
+        uploadForm.append("isPrivateFile", "true");
+        uploadForm.append("useUniqueFileName", "true");
+
+        const ikRes = await fetch(auth.uploadUrl, {
+          method: "POST",
+          body: uploadForm,
+        });
+        if (!ikRes.ok) {
+          const text = await ikRes.text();
+          throw new Error(`Private upload failed: ${text.slice(0, 160)}`);
+        }
+        const uploaded = (await ikRes.json()) as {
+          fileId: string;
+          filePath: string;
+          name: string;
+          size: number;
+        };
+
+        setStatusMsg("Recording vault metadata & audit trail...");
+        const confirm = await confirmDocumentUploadAction({
+          documentCategory: category,
+          fileName: file.name,
+          storageKey: uploaded.filePath,
+          storageFileId: uploaded.fileId,
+          sha256Checksum: checksum,
+          mimeType: file.type,
+          fileSizeBytes: uploaded.size || file.size,
+          propertyId: targetPropertyId || null,
+          tenancyId: defaultTenancyId || null,
+        });
+
+        if (!confirm.ok) {
+          throw new Error(confirm.error);
+        }
+
+        setFile(null);
+        setStatusMsg("Private document vaulted successfully.");
+        router.refresh();
+      } catch (err) {
+        setStatusMsg(null);
+        setError(err instanceof Error ? err.message : "Upload failed.");
+      }
+    });
+  }
+
+  return (
+    <form onSubmit={handleUpload} className="space-y-4">
+      {error ? (
+        <div className="rounded-md border border-[var(--status-overdue-border)] bg-[var(--status-overdue-bg)] px-3 py-2 text-xs font-medium text-[var(--status-overdue-fg)]">
+          {error}
+        </div>
+      ) : null}
+      {statusMsg ? (
+        <div className="rounded-md border border-[var(--status-active-border)] bg-[var(--status-active-bg)] px-3 py-2 text-xs font-medium text-[var(--status-active-fg)]">
+          {statusMsg}
+        </div>
+      ) : null}
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        {!defaultPropertyId && properties ? (
+          <div>
+            <FieldLabel htmlFor="vault-property" required>
+              Linked property
+            </FieldLabel>
+            <Select
+              id="vault-property"
+              value={propertyId}
+              onChange={(e) => setPropertyId(e.target.value)}
+              required
+            >
+              <option value="">Select property...</option>
+              {properties.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+            </Select>
+          </div>
+        ) : null}
+
+        <div>
+          <FieldLabel htmlFor="vault-category" required>
+            Document category
+          </FieldLabel>
+          <Select
+            id="vault-category"
+            value={category}
+            onChange={(e) =>
+              setCategory(
+                e.target.value as (typeof CATEGORY_OPTIONS)[number]["value"],
+              )
+            }
+          >
+            {CATEGORY_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </Select>
+        </div>
+
+        <div>
+          <FieldLabel htmlFor="vault-file" required>
+            Private file (PDF / JPG / PNG, max 25 MB)
+          </FieldLabel>
+          <input
+            id="vault-file"
+            type="file"
+            accept=".pdf,image/jpeg,image/png,image/webp"
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            className="block w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface-ledger)] px-2.5 py-1.5 text-xs text-[var(--ink-primary)] file:mr-2.5 file:rounded file:border-0 file:bg-[var(--surface-subtle)] file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-[var(--ink-primary)]"
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
+          <LockKey size={13} weight="regular" />
+          Stored privately (isPrivateFile=true). Every download issues a 90-second
+          signed URL and writes an immutable audit log.
+        </p>
+        <Button type="submit" disabled={isPending || !file}>
+          <CloudArrowUp size={16} weight="regular" />
+          {isPending ? "Uploading..." : "Upload to private vault"}
+        </Button>
+      </div>
+    </form>
+  );
+}

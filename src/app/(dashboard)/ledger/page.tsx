@@ -1,12 +1,14 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { withChamberContext } from "@/db";
 import { clients, ledgerEntries, properties } from "@/db/schema";
+import { todayIsoUtc } from "@/lib/dates";
 import { formatMinorUnits } from "@/lib/money";
 import { hasPermission } from "@/lib/rbac";
 import { requireChamberContext } from "@/lib/session";
+import { LogExpenseForm } from "@/modules/ledger/log-expense-form";
 import { VoidEntryButton } from "@/modules/ledger/void-entry-button";
 
 const BUCKETS = [
@@ -28,41 +30,70 @@ export default async function LedgerPage({
 
   const ctx = await requireChamberContext();
   const canVoid = hasPermission(ctx.role, "ledger:void");
+  const canLogExpense = hasPermission(ctx.role, "expense:log");
 
-  const rows = await withChamberContext(ctx.chamber.id, async (tx) => {
-    const whereClause =
-      activeBucket === "ALL"
-        ? eq(ledgerEntries.chamberId, ctx.chamber.id)
-        : and(
-            eq(ledgerEntries.chamberId, ctx.chamber.id),
-            eq(ledgerEntries.fundBucket, activeBucket),
-          );
+  const { rows, propertyOptions } = await withChamberContext(
+    ctx.chamber.id,
+    async (tx) => {
+      const whereClause =
+        activeBucket === "ALL"
+          ? eq(ledgerEntries.chamberId, ctx.chamber.id)
+          : and(
+              eq(ledgerEntries.chamberId, ctx.chamber.id),
+              eq(ledgerEntries.fundBucket, activeBucket),
+            );
 
-    return tx
-      .select({
-        entry: ledgerEntries,
-        clientName: clients.fullName,
-        propertyTitle: properties.title,
-      })
-      .from(ledgerEntries)
-      .innerJoin(
-        clients,
-        and(
-          eq(clients.id, ledgerEntries.clientId),
-          eq(clients.chamberId, ledgerEntries.chamberId),
-        ),
-      )
-      .innerJoin(
-        properties,
-        and(
-          eq(properties.id, ledgerEntries.propertyId),
-          eq(properties.chamberId, ledgerEntries.chamberId),
-        ),
-      )
-      .where(whereClause)
-      .orderBy(desc(ledgerEntries.createdAt))
-      .limit(100);
-  });
+      const [entryRows, propRows] = await Promise.all([
+        tx
+          .select({
+            entry: ledgerEntries,
+            clientName: clients.fullName,
+            propertyTitle: properties.title,
+          })
+          .from(ledgerEntries)
+          .innerJoin(
+            clients,
+            and(
+              eq(clients.id, ledgerEntries.clientId),
+              eq(clients.chamberId, ledgerEntries.chamberId),
+            ),
+          )
+          .innerJoin(
+            properties,
+            and(
+              eq(properties.id, ledgerEntries.propertyId),
+              eq(properties.chamberId, ledgerEntries.chamberId),
+            ),
+          )
+          .where(whereClause)
+          .orderBy(desc(ledgerEntries.createdAt))
+          .limit(100),
+        tx
+          .select({
+            id: properties.id,
+            title: properties.title,
+            clientName: clients.fullName,
+          })
+          .from(properties)
+          .innerJoin(
+            clients,
+            and(
+              eq(clients.id, properties.clientId),
+              eq(clients.chamberId, properties.chamberId),
+            ),
+          )
+          .where(
+            and(
+              eq(properties.chamberId, ctx.chamber.id),
+              isNull(properties.archivedAt),
+            ),
+          )
+          .orderBy(asc(properties.title)),
+      ]);
+
+      return { rows: entryRows, propertyOptions: propRows };
+    },
+  );
 
   const reversedIds = new Set(
     rows
@@ -97,6 +128,21 @@ export default async function LedgerPage({
           ))}
         </div>
       </div>
+
+      {canLogExpense && propertyOptions.length > 0 ? (
+        <details className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-ledger)]">
+          <summary className="cursor-pointer px-5 py-3.5 text-sm font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-canvas)]">
+            Record landlord-authorized property expense deduction
+          </summary>
+          <div className="border-t border-[var(--border-hairline)] p-5">
+            <LogExpenseForm
+              properties={propertyOptions}
+              defaultCurrency={ctx.chamber.defaultCurrency.trim()}
+              todayIso={todayIsoUtc()}
+            />
+          </div>
+        </details>
+      ) : null}
 
       {rows.length === 0 ? (
         <EmptyState
