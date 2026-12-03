@@ -95,7 +95,48 @@ BEGIN
     END LOOP;
 END $$;
 
--- 4. ENSURE `deedly_app` NON-SUPERUSER ROLE HAS GRANTS ON ALL TABLES & VIEWS
+-- 4. GLOBAL / AUTH TABLES: KEEP RLS ENABLED, SCOPED STRICTLY TO `deedly_app`
+-- Prevents Supabase PostgREST (`anon`/`authenticated`) exposure while allowing
+-- Better Auth sign-up/sign-in and chamber onboarding under `deedly_app`.
+DO $$
+DECLARE
+    tbl TEXT;
+    global_tables TEXT[] := ARRAY[
+        'users',
+        'accounts',
+        'sessions',
+        'two_factors',
+        'verifications',
+        'chambers',
+        'chamber_memberships'
+    ];
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'deedly_app') THEN
+        FOREACH tbl IN ARRAY global_tables LOOP
+            EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
+            EXECUTE format('DROP POLICY IF EXISTS deedly_app_global_%I ON %I', tbl, tbl);
+            EXECUTE format(
+                'CREATE POLICY deedly_app_global_%I ON %I FOR ALL TO deedly_app USING (true) WITH CHECK (true)',
+                tbl, tbl
+            );
+        END LOOP;
+    END IF;
+END $$;
+
+-- 5. LOCK DOWN SUPABASE POSTGREST ROLES (`anon`, `authenticated`) IF PRESENT
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+        REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM anon;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+        REVOKE ALL ON ALL TABLES IN SCHEMA public FROM authenticated;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM authenticated;
+    END IF;
+END $$;
+
+-- 6. ENSURE `deedly_app` NON-SUPERUSER ROLE HAS GRANTS ON ALL TABLES & VIEWS
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'deedly_app') THEN
