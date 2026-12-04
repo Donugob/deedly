@@ -3,14 +3,19 @@ import { StyleSheet, Text, View } from "@react-pdf/renderer";
 const styles = StyleSheet.create({
   header: {
     borderBottomWidth: 1.5,
-    borderBottomColor: "#1B365D",
-    paddingBottom: 12,
-    marginBottom: 18,
+    borderBottomColor: "#113A2F",
+    paddingBottom: 10,
+    marginBottom: 4,
+  },
+  brassRule: {
+    height: 1,
+    backgroundColor: "#9A7228",
+    marginBottom: 16,
   },
   firmName: {
     fontSize: 16,
     fontWeight: 700,
-    color: "#1B365D",
+    color: "#113A2F",
     letterSpacing: 0.3,
   },
   subHeader: {
@@ -57,12 +62,15 @@ export function PdfLetterhead({ chamber }: { chamber: ChamberLetterheadInfo }) {
   ].filter(Boolean);
 
   return (
-    <View style={styles.header}>
-      <Text style={styles.firmName}>{chamber.name}</Text>
-      {chamber.letterheadHeader ? (
-        <Text style={styles.subHeader}>{chamber.letterheadHeader}</Text>
-      ) : null}
-      <Text style={styles.contactLine}>{contactParts.join("  |  ")}</Text>
+    <View>
+      <View style={styles.header}>
+        <Text style={styles.firmName}>{chamber.name}</Text>
+        {chamber.letterheadHeader ? (
+          <Text style={styles.subHeader}>{chamber.letterheadHeader}</Text>
+        ) : null}
+        <Text style={styles.contactLine}>{contactParts.join("  |  ")}</Text>
+      </View>
+      <View style={styles.brassRule} />
     </View>
   );
 }

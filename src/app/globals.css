@@ -1,33 +1,54 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: "IBM Plex Sans", "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Newsreader Variable", "Newsreader", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 :root {
-  --surface-canvas: #f7f8fa;
+  /* Sovereign Chambers — Core Surfaces & Inks */
+  --surface-canvas: #f6f7f5;
   --surface-ledger: #ffffff;
-  --surface-subtle: #f1f5f9;
-  --border-hairline: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --ink-primary: #0f172a;
-  --ink-secondary: #475569;
-  --ink-muted: #64748b;
-  --accent-chambers: #1b365d;
-  --accent-chambers-hover: #142947;
+  --surface-subtle: #eef2f0;
+  --border-hairline: #dde4e0;
+  --border-strong: #c0ccc6;
+  --ink-primary: #0e1b17;
+  --ink-secondary: #445751;
+  --ink-muted: #6a7c76;
 
-  /* Semantic Urgency & Trust Palette */
-  --status-overdue-bg: #fef2f2;
-  --status-overdue-fg: #991b1b;
-  --status-immediate-bg: #fffbeb;
-  --status-immediate-fg: #92400e;
-  --status-watch-bg: #fefce8;
-  --status-watch-fg: #854d0e;
-  --status-horizon-bg: #eff6ff;
-  --status-horizon-fg: #1e3a8a;
-  --status-active-bg: #ecfdf5;
-  --status-active-fg: #065f46;
+  /* Primary Brand & Heritage Seal Accents */
+  --accent-chambers: #113a2f;
+  --accent-chambers-hover: #0b2a22;
+  --accent-chambers-soft: #ebf3f0;
+  --accent-brass: #9a7228;
+  --accent-brass-soft: #faf4e6;
+  --accent-brass-border: #e5d2a4;
+
+  /* Semantic Urgency & Fiduciary Trust Tokens */
+  --status-overdue-bg: #fdf2f2;
+  --status-overdue-fg: #9b1c1c;
+  --status-overdue-border: #f8b4b4;
+
+  --status-immediate-bg: #fef8ec;
+  --status-immediate-fg: #8a4b08;
+  --status-immediate-border: #f6d28b;
+
+  --status-watch-bg: #fcfbe8;
+  --status-watch-fg: #6d5b07;
+  --status-watch-border: #e8df8e;
+
+  --status-horizon-bg: #eef5f8;
+  --status-horizon-fg: #124e66;
+  --status-horizon-border: #bdd7e3;
+
+  --status-active-bg: #ecf7f1;
+  --status-active-fg: #0f5132;
+  --status-active-border: #a7dfc1;
+
+  /* Subtle Architectural Elevation */
+  --shadow-card: 0 1px 2px rgba(14, 27, 23, 0.04), 0 1px 1px rgba(14, 27, 23, 0.02);
+  --shadow-popover: 0 12px 32px -8px rgba(14, 27, 23, 0.16), 0 2px 6px rgba(14, 27, 23, 0.06);
 }
 
 @layer base {
@@ -37,9 +58,89 @@
     color: var(--ink-primary);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-padding-top: 5rem;
   }
 
   .tabular-nums {
     font-variant-numeric: tabular-nums lining-nums;
   }
+
+  /* Post-interaction form validation (Baseline Widely Available) */
+  :is(input, select, textarea).deedly-field:user-invalid {
+    border-color: var(--status-overdue-fg);
+    background-color: #fffafa;
+  }
+
+  :is(input, select, textarea).deedly-field:user-invalid:focus {
+    box-shadow: 0 0 0 3px rgba(155, 28, 28, 0.12);
+  }
+
+  /* Native modal dialog scroll containment & subtle top-layer polish */
+  dialog.deedly-dialog:modal {
+    overscroll-behavior: contain;
+    max-width: min(28rem, calc(100vw - 2rem));
+    width: 100%;
+    margin: auto;
+    padding: 0;
+    border-radius: 0.75rem;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-ledger);
+    color: var(--ink-primary);
+    box-shadow: var(--shadow-popover);
+  }
+
+  dialog.deedly-dialog::backdrop {
+    background: rgba(14, 27, 23, 0.45);
+    backdrop-filter: blur(2px);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    dialog.deedly-dialog {
+      transition:
+        opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+        overlay 180ms allow-discrete,
+        display 180ms allow-discrete;
+      opacity: 0;
+      transform: translateY(6px) scale(0.98);
+    }
+
+    dialog.deedly-dialog[open] {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    @starting-style {
+      dialog.deedly-dialog[open] {
+        opacity: 0;
+        transform: translateY(6px) scale(0.98);
+      }
+    }
+
+    details.deedly-details::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      contain: layout;
+      transition:
+        block-size 220ms cubic-bezier(0.22, 1, 0.36, 1),
+        content-visibility 220ms allow-discrete;
+    }
+
+    details.deedly-details:not([open])::details-content {
+      block-size: 0;
+    }
+  }
+}
+
+/* Subtle architectural grid background for auth brand panel */
+.bg-chambers-grid {
+  background-color: #113a2f;
+  background-image:
+    radial-gradient(circle at 85% 15%, rgba(201, 154, 59, 0.16), transparent 45%),
+    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 100% 100%, 36px 36px, 36px 36px;
 }

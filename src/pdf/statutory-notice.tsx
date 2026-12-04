@@ -39,7 +39,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
     textDecoration: "underline",
     marginBottom: 14,
-    color: "#1B365D",
+    color: "#113A2F",
   },
   paragraph: {
     marginBottom: 11,

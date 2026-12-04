@@ -23,7 +23,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 13,
     fontFamily: "Helvetica-Bold",
-    color: "#1B365D",
+    color: "#113A2F",
     letterSpacing: 0.4,
   },
   stmtMeta: {
@@ -66,7 +66,7 @@ const styles = StyleSheet.create({
   },
   tableHeader: {
     flexDirection: "row",
-    backgroundColor: "#1B365D",
+    backgroundColor: "#113A2F",
     color: "#FFFFFF",
     paddingVertical: 6,
     paddingHorizontal: 8,
@@ -120,19 +120,19 @@ const styles = StyleSheet.create({
   netLabel: {
     fontSize: 10,
     fontFamily: "Helvetica-Bold",
-    color: "#1B365D",
+    color: "#113A2F",
   },
   netValue: {
     fontSize: 11,
     fontFamily: "Helvetica-Bold",
-    color: "#1B365D",
+    color: "#113A2F",
   },
   wordsBox: {
     marginTop: 12,
     padding: 8,
     backgroundColor: "#F8FAFC",
     borderLeftWidth: 2,
-    borderLeftColor: "#1B365D",
+    borderLeftColor: "#113A2F",
     fontSize: 8.5,
     color: "#334155",
   },

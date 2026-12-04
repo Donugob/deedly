@@ -1,10 +1,17 @@
 "use client";
 
-import { CloudArrowUp, LockKey } from "@phosphor-icons/react";
+import {
+  CloudArrowUp,
+  FilePdf,
+  LockKey,
+  WarningCircle,
+} from "@phosphor-icons/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { FieldLabel, Select } from "@/components/ui/input";
+import { useToast } from "@/components/ui/toast";
 import type { UploadAuthParams } from "@/lib/storage";
 import { confirmDocumentUploadAction } from "./actions";
 
@@ -50,14 +57,30 @@ export function VaultUploader({
   defaultTenancyId?: string;
 }) {
   const router = useRouter();
+  const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
   const [propertyId, setPropertyId] = useState(defaultPropertyId ?? "");
   const [category, setCategory] = useState<
     (typeof CATEGORY_OPTIONS)[number]["value"]
   >(defaultTenancyId ? "TENANCY_AGREEMENT" : "TITLE_DEED");
   const [file, setFile] = useState<File | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  function acceptFile(candidate: File | null) {
+    setError(null);
+    if (!candidate) return;
+    if (!ALLOWED_TYPES.has(candidate.type)) {
+      setError("Only PDF, JPEG, PNG, and WebP files are accepted.");
+      return;
+    }
+    if (candidate.size > 25 * 1024 * 1024) {
+      setError("File exceeds the 25 MB vault limit.");
+      return;
+    }
+    setFile(candidate);
+  }
 
   function handleUpload(e: React.FormEvent) {
     e.preventDefault();
@@ -65,15 +88,7 @@ export function VaultUploader({
     setStatusMsg(null);
 
     if (!file) {
-      setError("Choose a PDF or image file to upload.");
-      return;
-    }
-    if (!ALLOWED_TYPES.has(file.type)) {
-      setError("Only PDF, JPEG, PNG, and WebP files are accepted.");
-      return;
-    }
-    if (file.size > 25 * 1024 * 1024) {
-      setError("File exceeds the 25 MB vault limit.");
+      setError("Choose or drop a PDF or image file to upload.");
       return;
     }
     const targetPropertyId = defaultPropertyId || propertyId;
@@ -98,7 +113,7 @@ export function VaultUploader({
 
         const checksum = await computeSha256Hex(file);
 
-        setStatusMsg("Encrypting & uploading directly to private vault...");
+        setStatusMsg("Uploading directly to private vault...");
         const uploadForm = new FormData();
         uploadForm.append("file", file);
         uploadForm.append("fileName", file.name);
@@ -142,8 +157,13 @@ export function VaultUploader({
           throw new Error(confirm.error);
         }
 
+        const uploadedName = file.name;
         setFile(null);
-        setStatusMsg("Private document vaulted successfully.");
+        setStatusMsg(null);
+        toast({
+          title: "Document vaulted privately",
+          description: `${uploadedName} is encrypted and protected with 90-second signed access.`,
+        });
         router.refresh();
       } catch (err) {
         setStatusMsg(null);
@@ -154,18 +174,21 @@ export function VaultUploader({
 
   return (
     <form onSubmit={handleUpload} className="space-y-4">
-      {error ? (
-        <div className="rounded-md border border-[var(--status-overdue-border)] bg-[var(--status-overdue-bg)] px-3 py-2 text-xs font-medium text-[var(--status-overdue-fg)]">
-          {error}
-        </div>
-      ) : null}
-      {statusMsg ? (
-        <div className="rounded-md border border-[var(--status-active-border)] bg-[var(--status-active-bg)] px-3 py-2 text-xs font-medium text-[var(--status-active-fg)]">
-          {statusMsg}
-        </div>
-      ) : null}
+      <AnimatePresence>
+        {error ? (
+          <motion.div
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            className="flex items-start gap-2 rounded-lg border border-[var(--status-overdue-border)] bg-[var(--status-overdue-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--status-overdue-fg)]"
+          >
+            <WarningCircle size={15} weight="fill" className="mt-0.5 shrink-0" />
+            <span>{error}</span>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         {!defaultPropertyId && properties ? (
           <div>
             <FieldLabel htmlFor="vault-property" required>
@@ -207,28 +230,74 @@ export function VaultUploader({
             ))}
           </Select>
         </div>
-
-        <div>
-          <FieldLabel htmlFor="vault-file" required>
-            Private file (PDF / JPG / PNG, max 25 MB)
-          </FieldLabel>
-          <input
-            id="vault-file"
-            type="file"
-            accept=".pdf,image/jpeg,image/png,image/webp"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            className="block w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface-ledger)] px-2.5 py-1.5 text-xs text-[var(--ink-primary)] file:mr-2.5 file:rounded file:border-0 file:bg-[var(--surface-subtle)] file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-[var(--ink-primary)]"
-          />
-        </div>
       </div>
+
+      {/* Tactile Drag-and-Drop Zone */}
+      <label
+        htmlFor="vault-file"
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          acceptFile(e.dataTransfer.files?.[0] ?? null);
+        }}
+        className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-6 text-center transition-colors ${
+          dragging
+            ? "border-[var(--accent-chambers)] bg-[var(--accent-chambers-soft)]"
+            : file
+              ? "border-[var(--status-active-border)] bg-[var(--status-active-bg)]/50"
+              : "border-[var(--border-strong)] bg-[var(--surface-canvas)] hover:border-[var(--accent-chambers)]/60"
+        }`}
+      >
+        {file ? (
+          <>
+            <FilePdf
+              size={24}
+              weight="fill"
+              className="text-[var(--accent-chambers)]"
+            />
+            <p className="mt-2 text-xs font-semibold text-[var(--ink-primary)]">
+              {file.name}
+            </p>
+            <p className="mt-0.5 text-[11px] tabular-nums text-[var(--ink-secondary)]">
+              {(file.size / (1024 * 1024)).toFixed(2)} MB · Click to replace
+            </p>
+          </>
+        ) : (
+          <>
+            <CloudArrowUp
+              size={24}
+              weight="regular"
+              className="text-[var(--accent-chambers)]"
+            />
+            <p className="mt-2 text-xs font-medium text-[var(--ink-primary)]">
+              Drop a PDF or scanned image here, or click to browse
+            </p>
+            <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+              Supports PDF, JPEG, PNG, WebP up to 25 MB
+            </p>
+          </>
+        )}
+        <input
+          id="vault-file"
+          type="file"
+          accept=".pdf,image/jpeg,image/png,image/webp"
+          onChange={(e) => acceptFile(e.target.files?.[0] ?? null)}
+          className="sr-only"
+        />
+      </label>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
           <LockKey size={13} weight="regular" />
-          Stored privately (isPrivateFile=true). Every download issues a 90-second
-          signed URL and writes an immutable audit log.
+          {statusMsg ||
+            "Stored privately (isPrivateFile=true) with 90-second signed downloads & audit logs."}
         </p>
-        <Button type="submit" disabled={isPending || !file}>
+        <Button type="submit" loading={isPending} disabled={!file}>
           <CloudArrowUp size={16} weight="regular" />
           {isPending ? "Uploading..." : "Upload to private vault"}
         </Button>

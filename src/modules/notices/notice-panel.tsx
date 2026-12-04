@@ -10,11 +10,14 @@ import {
   WarningCircle,
   XCircle,
 } from "@phosphor-icons/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { FieldLabel as Label, Input, Select } from "@/components/ui/input";
+import { FieldLabel, Input, Select } from "@/components/ui/input";
+import { ConfirmDialog, FIDUCIARY_EASE } from "@/components/ui/motion";
+import { useToast } from "@/components/ui/toast";
 import type { NoticeWindowCalculation } from "@/lib/statutory-notices";
 import {
   draftNoticeAction,
@@ -88,9 +91,9 @@ export function NoticePanel({
   defaultServerName: string;
 }) {
   const router = useRouter();
+  const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
   const [showDraftForm, setShowDraftForm] = useState(false);
   const [servingNoticeId, setServingNoticeId] = useState<string | null>(null);
   const [waivingNoticeId, setWaivingNoticeId] = useState<string | null>(null);
@@ -100,18 +103,12 @@ export function NoticePanel({
   );
 
   function defaultExpiryForType(type: SerializedNotice["noticeType"]) {
-    if (type === "NOTICE_TO_QUIT") {
-      return calculation.recommendedExpiryDate ?? "";
-    }
-    if (type === "SEVEN_DAY_INTENTION") {
-      return "";
-    }
+    if (type === "SEVEN_DAY_INTENTION") return "";
     return calculation.recommendedExpiryDate ?? "";
   }
 
   function handleDraft(formData: FormData) {
     setError(null);
-    setSuccess(null);
     startTransition(async () => {
       const res = await draftNoticeAction(formData);
       if (!res.ok) {
@@ -119,14 +116,17 @@ export function NoticePanel({
         return;
       }
       setShowDraftForm(false);
-      setSuccess("Notice draft created.");
+      toast({
+        title: "Notice draft created",
+        description:
+          "Download the draft PDF or verify as Counsel before service.",
+      });
       router.refresh();
     });
   }
 
   function handleVerify(noticeId: string, expiresDate: string | null) {
     setError(null);
-    setSuccess(null);
     startTransition(async () => {
       const res = await verifyNoticeAction(
         noticeId,
@@ -137,14 +137,16 @@ export function NoticePanel({
         setError(res.error);
         return;
       }
-      setSuccess("Notice verified by Counsel and cleared for service.");
+      toast({
+        title: "Verified by Counsel",
+        description: "The notice is now cleared for formal service.",
+      });
       router.refresh();
     });
   }
 
   function handleServe(formData: FormData) {
     setError(null);
-    setSuccess(null);
     startTransition(async () => {
       const res = await markNoticeServedAction(formData);
       if (!res.ok) {
@@ -152,21 +154,25 @@ export function NoticePanel({
         return;
       }
       setServingNoticeId(null);
-      setSuccess("Notice service logged and tenancy status updated.");
+      toast({
+        title: "Notice service recorded",
+        description: "Tenancy status updated to NOTICE_SERVED.",
+      });
       router.refresh();
     });
   }
 
-  function handleWaive(noticeId: string) {
+  function handleWaive() {
+    if (!waivingNoticeId) return;
     if (!waiveReason.trim()) {
       setError("A written reason is required to waive a statutory notice.");
       return;
     }
     setError(null);
-    setSuccess(null);
+    const targetId = waivingNoticeId;
     startTransition(async () => {
       const res = await waiveNoticeAction(
-        noticeId,
+        targetId,
         tenancyId,
         waiveReason.trim(),
         true,
@@ -177,17 +183,25 @@ export function NoticePanel({
       }
       setWaivingNoticeId(null);
       setWaiveReason("");
-      setSuccess("Notice waived and recorded on the audit trail.");
+      toast({
+        title: "Notice waived",
+        description: "Waiver reason logged permanently on the audit trail.",
+        tone: "info",
+      });
       router.refresh();
     });
   }
 
   return (
-    <section className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-ledger)]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
+    <section className="overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-ledger)] shadow-[var(--shadow-card)]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-4">
         <div>
           <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--ink-primary)]">
-            <Gavel size={16} weight="regular" className="text-[var(--accent-chambers)]" />
+            <Gavel
+              size={16}
+              weight="regular"
+              className="text-[var(--accent-chambers)]"
+            />
             Statutory notice engine &amp; recovery workflow
           </h2>
           <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
@@ -204,7 +218,7 @@ export function NoticePanel({
               setError(null);
             }}
           >
-            <Plus size={14} weight="regular" />
+            <Plus size={14} weight="bold" />
             {showDraftForm ? "Cancel draft" : "Draft notice"}
           </Button>
         ) : null}
@@ -212,7 +226,7 @@ export function NoticePanel({
 
       {/* Statutory Calculation Breakdown Strip */}
       <div className="grid grid-cols-1 gap-px border-b border-[var(--border-hairline)] bg-[var(--border-hairline)] sm:grid-cols-3">
-        <div className="bg-[var(--surface-canvas)] px-4 py-3">
+        <div className="bg-[var(--surface-canvas)] px-4 py-3.5">
           <p className="text-[11px] text-[var(--ink-secondary)]">
             Latest Notice to Quit service cutoff
           </p>
@@ -235,7 +249,7 @@ export function NoticePanel({
             </p>
           ) : null}
         </div>
-        <div className="bg-[var(--surface-canvas)] px-4 py-3">
+        <div className="bg-[var(--surface-canvas)] px-4 py-3.5">
           <p className="text-[11px] text-[var(--ink-secondary)]">
             Recommended notice expiry date
           </p>
@@ -246,7 +260,7 @@ export function NoticePanel({
             Verify against express lease clauses before service
           </p>
         </div>
-        <div className="bg-[var(--surface-canvas)] px-4 py-3">
+        <div className="bg-[var(--surface-canvas)] px-4 py-3.5">
           <p className="text-[11px] text-[var(--ink-secondary)]">
             Earliest Stage 2 (7-Day Intention) date
           </p>
@@ -259,96 +273,115 @@ export function NoticePanel({
         </div>
       </div>
 
-      {error ? (
-        <div className="border-b border-[var(--border-hairline)] bg-[var(--status-overdue-bg)] px-5 py-2.5 text-xs font-medium text-[var(--status-overdue-fg)]">
-          {error}
-        </div>
-      ) : null}
-      {success ? (
-        <div className="border-b border-[var(--border-hairline)] bg-[var(--status-active-bg)] px-5 py-2.5 text-xs font-medium text-[var(--status-active-fg)]">
-          {success}
-        </div>
-      ) : null}
+      <AnimatePresence>
+        {error ? (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            className="overflow-hidden border-b border-[var(--status-overdue-border)] bg-[var(--status-overdue-bg)]"
+          >
+            <div className="flex items-start gap-2 px-5 py-2.5 text-xs font-medium text-[var(--status-overdue-fg)]">
+              <WarningCircle size={15} weight="fill" className="mt-0.5 shrink-0" />
+              <span>{error}</span>
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
       {/* Draft Notice Form */}
-      {showDraftForm ? (
-        <form
-          action={handleDraft}
-          className="space-y-4 border-b border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-5"
-        >
-          <input type="hidden" name="tenancyId" value={tenancyId} />
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div>
-              <Label htmlFor="noticeType">Notice type</Label>
-              <Select
-                id="noticeType"
-                name="noticeType"
-                value={draftType}
-                onChange={(e) =>
-                  setDraftType(e.target.value as SerializedNotice["noticeType"])
-                }
-              >
-                <option value="RENEWAL_DEMAND">Rent renewal demand</option>
-                {calculation.requiresNoticeToQuit ? (
-                  <option value="NOTICE_TO_QUIT">
-                    Statutory Notice to Quit (Stage 1)
-                  </option>
-                ) : null}
-                <option value="SEVEN_DAY_INTENTION">
-                  7-Day Notice of Owner&apos;s Intention (Stage 2)
-                </option>
-              </Select>
-            </div>
-            <div>
-              <Label htmlFor="expiresDate">Proposed expiry date</Label>
-              <Input
-                id="expiresDate"
-                name="expiresDate"
-                type="date"
-                key={draftType}
-                defaultValue={defaultExpiryForType(draftType)}
-              />
-            </div>
-            <div>
-              <Label htmlFor="landlordInstructionRef">
-                Landlord instruction ref
-              </Label>
-              <Input
-                id="landlordInstructionRef"
-                name="landlordInstructionRef"
-                placeholder="e.g., Letter of 14 Jan 2026"
-              />
-            </div>
-          </div>
-          <div>
-            <Label htmlFor="notes">Counsel / drafting notes (optional)</Label>
-            <Input
-              id="notes"
-              name="notes"
-              placeholder="Special lease clauses, arrears demand reference, or service instructions"
-            />
-          </div>
-          <div className="flex items-center justify-end gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => setShowDraftForm(false)}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" size="sm" disabled={isPending}>
-              {isPending ? "Creating draft..." : "Create draft notice"}
-            </Button>
-          </div>
-        </form>
-      ) : null}
+      <AnimatePresence initial={false}>
+        {showDraftForm ? (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.2, ease: FIDUCIARY_EASE }}
+            className="overflow-hidden border-b border-[var(--border-hairline)] bg-[var(--surface-canvas)]"
+          >
+            <form action={handleDraft} className="space-y-4 p-5">
+              <input type="hidden" name="tenancyId" value={tenancyId} />
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div>
+                  <FieldLabel htmlFor="noticeType">Notice type</FieldLabel>
+                  <Select
+                    id="noticeType"
+                    name="noticeType"
+                    value={draftType}
+                    onChange={(e) =>
+                      setDraftType(
+                        e.target.value as SerializedNotice["noticeType"],
+                      )
+                    }
+                  >
+                    <option value="RENEWAL_DEMAND">Rent renewal demand</option>
+                    {calculation.requiresNoticeToQuit ? (
+                      <option value="NOTICE_TO_QUIT">
+                        Statutory Notice to Quit (Stage 1)
+                      </option>
+                    ) : null}
+                    <option value="SEVEN_DAY_INTENTION">
+                      7-Day Notice of Owner&apos;s Intention (Stage 2)
+                    </option>
+                  </Select>
+                </div>
+                <div>
+                  <FieldLabel htmlFor="expiresDate">
+                    Proposed expiry date
+                  </FieldLabel>
+                  <Input
+                    id="expiresDate"
+                    name="expiresDate"
+                    type="date"
+                    key={draftType}
+                    defaultValue={defaultExpiryForType(draftType)}
+                    className="tabular-nums"
+                  />
+                </div>
+                <div>
+                  <FieldLabel htmlFor="landlordInstructionRef">
+                    Landlord instruction ref
+                  </FieldLabel>
+                  <Input
+                    id="landlordInstructionRef"
+                    name="landlordInstructionRef"
+                    placeholder="e.g., Letter of 14 Jan 2026"
+                  />
+                </div>
+              </div>
+              <div>
+                <FieldLabel htmlFor="notes">
+                  Counsel / drafting notes (optional)
+                </FieldLabel>
+                <Input
+                  id="notes"
+                  name="notes"
+                  placeholder="Special lease clauses, arrears demand reference, or service instructions"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setShowDraftForm(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" size="sm" loading={isPending}>
+                  {isPending ? "Creating draft..." : "Create draft notice"}
+                </Button>
+              </div>
+            </form>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
       {/* Existing Notices List */}
       {notices.length === 0 ? (
         <p className="px-5 py-6 text-sm text-[var(--ink-secondary)]">
-          No statutory notices or rent renewal demands have been drafted for this
-          tenancy.
+          No statutory notices or rent renewal demands have been drafted for
+          this tenancy.
         </p>
       ) : (
         <div className="divide-y divide-[var(--border-hairline)]">
@@ -369,35 +402,43 @@ export function NoticePanel({
                       <span className="text-sm font-semibold text-[var(--ink-primary)]">
                         {NOTICE_TYPE_LABELS[notice.noticeType]}
                       </span>
-                      <Badge tone={statusTone(notice.status)}>
+                      <Badge tone={statusTone(notice.status)} dot>
                         {notice.status}
                       </Badge>
                       {requiresVerification ? (
                         isVerified ? (
-                          <Badge tone="active">
-                            <span className="inline-flex items-center gap-1">
-                              <SealCheck size={12} weight="fill" />
-                              Verified by Counsel
-                            </span>
+                          <Badge tone="brass">
+                            <SealCheck size={12} weight="fill" />
+                            Verified by Counsel
                           </Badge>
                         ) : (
-                          <Badge tone="watch">Awaiting Counsel verification</Badge>
+                          <Badge tone="watch">
+                            Awaiting Counsel verification
+                          </Badge>
                         )
                       ) : null}
                     </div>
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--ink-secondary)]">
                       {notice.expiresDate ? (
                         <span className="tabular-nums">
-                          Expires: <strong className="font-medium text-[var(--ink-primary)]">{notice.expiresDate}</strong>
+                          Expires:{" "}
+                          <strong className="font-medium text-[var(--ink-primary)]">
+                            {notice.expiresDate}
+                          </strong>
                         </span>
                       ) : null}
                       {notice.servedDate ? (
                         <span className="tabular-nums">
-                          Served: <strong className="font-medium text-[var(--ink-primary)]">{notice.servedDate}</strong>
+                          Served:{" "}
+                          <strong className="font-medium text-[var(--ink-primary)]">
+                            {notice.servedDate}
+                          </strong>
                           {notice.serviceMethod
                             ? ` via ${notice.serviceMethod.replaceAll("_", " ").toLowerCase()}`
                             : ""}
-                          {notice.servedByName ? ` by ${notice.servedByName}` : ""}
+                          {notice.servedByName
+                            ? ` by ${notice.servedByName}`
+                            : ""}
                         </span>
                       ) : null}
                       {notice.landlordInstructionRef ? (
@@ -422,7 +463,7 @@ export function NoticePanel({
                       href={`/api/notices/${notice.id}/pdf`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--surface-ledger)] px-2.5 text-xs font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-ledger)] px-2.5 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-subtle)]"
                     >
                       <FilePdf size={14} weight="regular" />
                       Download PDF
@@ -435,7 +476,7 @@ export function NoticePanel({
                       <Button
                         type="button"
                         size="sm"
-                        disabled={isPending}
+                        loading={isPending}
                         onClick={() =>
                           handleVerify(notice.id, notice.expiresDate)
                         }
@@ -450,7 +491,9 @@ export function NoticePanel({
                         type="button"
                         size="sm"
                         variant={
-                          servingNoticeId === notice.id ? "secondary" : "primary"
+                          servingNoticeId === notice.id
+                            ? "secondary"
+                            : "primary"
                         }
                         disabled={isPending}
                         onClick={() =>
@@ -464,18 +507,18 @@ export function NoticePanel({
                       </Button>
                     ) : null}
 
-                    {(notice.status === "DRAFT" || notice.status === "SERVED") &&
+                    {(notice.status === "DRAFT" ||
+                      notice.status === "SERVED") &&
                     canVerify ? (
                       <Button
                         type="button"
                         size="sm"
                         variant="ghost"
                         disabled={isPending}
-                        onClick={() =>
-                          setWaivingNoticeId((prev) =>
-                            prev === notice.id ? null : notice.id,
-                          )
-                        }
+                        onClick={() => {
+                          setWaiveReason("");
+                          setWaivingNoticeId(notice.id);
+                        }}
                       >
                         <XCircle size={14} weight="regular" />
                         Waive
@@ -485,121 +528,136 @@ export function NoticePanel({
                 </div>
 
                 {/* Mark Served Inline Form */}
-                {servingNoticeId === notice.id ? (
-                  <form
-                    action={handleServe}
-                    className="grid gap-3 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5 sm:grid-cols-4"
-                  >
-                    <input type="hidden" name="noticeId" value={notice.id} />
-                    <input type="hidden" name="tenancyId" value={tenancyId} />
-                    <div>
-                      <Label htmlFor={`servedDate-${notice.id}`}>Date served</Label>
-                      <Input
-                        id={`servedDate-${notice.id}`}
-                        name="servedDate"
-                        type="date"
-                        required
-                        defaultValue={todayIso}
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor={`expiresDate-${notice.id}`}>Expiry date</Label>
-                      <Input
-                        id={`expiresDate-${notice.id}`}
-                        name="expiresDate"
-                        type="date"
-                        required
-                        defaultValue={
-                          notice.expiresDate ||
-                          calculation.recommendedExpiryDate ||
-                          todayIso
-                        }
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor={`serviceMethod-${notice.id}`}>
-                        Service method
-                      </Label>
-                      <Select
-                        id={`serviceMethod-${notice.id}`}
-                        name="serviceMethod"
-                        defaultValue="PERSONAL"
-                      >
-                        {SERVICE_METHODS.map((m) => (
-                          <option key={m.value} value={m.value}>
-                            {m.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-                    <div>
-                      <Label htmlFor={`servedByName-${notice.id}`}>
-                        Served by
-                      </Label>
-                      <Input
-                        id={`servedByName-${notice.id}`}
-                        name="servedByName"
-                        required
-                        defaultValue={defaultServerName}
-                      />
-                    </div>
-                    <div className="flex justify-end gap-2 sm:col-span-4">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => setServingNoticeId(null)}
-                      >
-                        Cancel
-                      </Button>
-                      <Button type="submit" size="sm" disabled={isPending}>
-                        {isPending ? "Saving..." : "Confirm service"}
-                      </Button>
-                    </div>
-                  </form>
-                ) : null}
-
-                {/* Waive Inline Form */}
-                {waivingNoticeId === notice.id ? (
-                  <div className="flex flex-wrap items-end gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5">
-                    <div className="min-w-[240px] flex-1">
-                      <Label htmlFor={`waiveReason-${notice.id}`}>
-                        Reason for waiving notice
-                      </Label>
-                      <Input
-                        id={`waiveReason-${notice.id}`}
-                        value={waiveReason}
-                        onChange={(e) => setWaiveReason(e.target.value)}
-                        placeholder="e.g., Tenant settled arrears and landlord instructed renewal"
-                      />
-                    </div>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        setWaivingNoticeId(null);
-                        setWaiveReason("");
-                      }}
+                <AnimatePresence initial={false}>
+                  {servingNoticeId === notice.id ? (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.2, ease: FIDUCIARY_EASE }}
+                      className="overflow-hidden"
                     >
-                      Cancel
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="danger"
-                      size="sm"
-                      disabled={isPending}
-                      onClick={() => handleWaive(notice.id)}
-                    >
-                      Confirm waiver
-                    </Button>
-                  </div>
-                ) : null}
+                      <form
+                        action={handleServe}
+                        className="grid gap-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-4 sm:grid-cols-4"
+                      >
+                        <input
+                          type="hidden"
+                          name="noticeId"
+                          value={notice.id}
+                        />
+                        <input
+                          type="hidden"
+                          name="tenancyId"
+                          value={tenancyId}
+                        />
+                        <div>
+                          <FieldLabel htmlFor={`servedDate-${notice.id}`}>
+                            Date served
+                          </FieldLabel>
+                          <Input
+                            id={`servedDate-${notice.id}`}
+                            name="servedDate"
+                            type="date"
+                            required
+                            defaultValue={todayIso}
+                            className="tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <FieldLabel htmlFor={`expiresDate-${notice.id}`}>
+                            Expiry date
+                          </FieldLabel>
+                          <Input
+                            id={`expiresDate-${notice.id}`}
+                            name="expiresDate"
+                            type="date"
+                            required
+                            defaultValue={
+                              notice.expiresDate ||
+                              calculation.recommendedExpiryDate ||
+                              todayIso
+                            }
+                            className="tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <FieldLabel htmlFor={`serviceMethod-${notice.id}`}>
+                            Service method
+                          </FieldLabel>
+                          <Select
+                            id={`serviceMethod-${notice.id}`}
+                            name="serviceMethod"
+                            defaultValue="PERSONAL"
+                          >
+                            {SERVICE_METHODS.map((m) => (
+                              <option key={m.value} value={m.value}>
+                                {m.label}
+                              </option>
+                            ))}
+                          </Select>
+                        </div>
+                        <div>
+                          <FieldLabel htmlFor={`servedByName-${notice.id}`}>
+                            Served by
+                          </FieldLabel>
+                          <Input
+                            id={`servedByName-${notice.id}`}
+                            name="servedByName"
+                            required
+                            defaultValue={defaultServerName}
+                          />
+                        </div>
+                        <div className="flex justify-end gap-2 sm:col-span-4">
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setServingNoticeId(null)}
+                          >
+                            Cancel
+                          </Button>
+                          <Button type="submit" size="sm" loading={isPending}>
+                            {isPending ? "Saving..." : "Confirm service"}
+                          </Button>
+                        </div>
+                      </form>
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
               </div>
             );
           })}
         </div>
       )}
+
+      {/* Confirm Waiver Dialog */}
+      <ConfirmDialog
+        open={Boolean(waivingNoticeId)}
+        onClose={() => {
+          if (!isPending) {
+            setWaivingNoticeId(null);
+            setWaiveReason("");
+          }
+        }}
+        title="Waive this statutory notice?"
+        description="Waiving withdraws the notice, restores the tenancy to ACTIVE status, and records the landlord's instructions permanently on the audit log."
+        confirmLabel="Confirm waiver"
+        variant="danger"
+        loading={isPending}
+        confirmDisabled={!waiveReason.trim()}
+        onConfirm={handleWaive}
+      >
+        <FieldLabel htmlFor="waive-notice-reason" required>
+          Reason for waiving notice
+        </FieldLabel>
+        <Input
+          id="waive-notice-reason"
+          value={waiveReason}
+          onChange={(e) => setWaiveReason(e.target.value)}
+          placeholder="e.g., Tenant settled arrears and landlord instructed renewal"
+        />
+      </ConfirmDialog>
     </section>
   );
 }

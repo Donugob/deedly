@@ -10,7 +10,7 @@ export default async function ImportPortfolioPage() {
   return (
     <div className="space-y-6">
       <div className="border-b border-[var(--border-hairline)] pb-4">
-        <h1 className="text-xl font-semibold tracking-tight text-[var(--ink-primary)]">
+        <h1 className="font-display text-2xl font-semibold tracking-[-0.015em] text-[var(--ink-primary)] sm:text-[26px]">
           CSV portfolio importer
         </h1>
         <p className="mt-1 text-sm text-[var(--ink-secondary)]">

@@ -1,7 +1,9 @@
+import { FilePdf, Gavel } from "@phosphor-icons/react/dist/ssr";
 import { and, desc, eq, sql } from "drizzle-orm";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
+import { PageReveal } from "@/components/ui/motion";
 import { withChamberContext } from "@/db";
 import {
   properties,
@@ -121,152 +123,227 @@ export default async function NoticesWorkbenchPage({
   const filterTabs = ["ALL", "DRAFT", "SERVED", "EXPIRED", "WAIVED"] as const;
 
   return (
-    <div className="space-y-6">
+    <PageReveal className="space-y-6">
       <div className="border-b border-[var(--border-hairline)] pb-4">
-        <h1 className="text-xl font-semibold tracking-tight text-[var(--ink-primary)]">
+        <h1 className="font-display text-2xl font-semibold tracking-[-0.015em] text-[var(--ink-primary)] sm:text-[26px]">
           Statutory notice workbench
         </h1>
         <p className="mt-1 text-sm text-[var(--ink-secondary)]">
           Track Nigerian statutory Notice to Quit windows, Counsel verification,
-          and Stage 2 Seven-Day Intention notices across all active tenancies.
+          and Stage 2 Seven-Day Intention notices across active tenancies.
         </p>
       </div>
 
       {/* Upcoming Statutory Cutoffs */}
-      <section className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-ledger)]">
-        <div className="border-b border-[var(--border-hairline)] px-5 py-3.5">
+      <section className="overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-ledger)] shadow-[var(--shadow-card)]">
+        <div className="border-b border-[var(--border-hairline)] px-5 py-4">
           <h2 className="text-sm font-semibold text-[var(--ink-primary)]">
-            Tenancies within statutory notice or renewal window ({horizonTenancies.length})
+            Tenancies within statutory notice or renewal window (
+            {horizonTenancies.length})
           </h2>
           <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
             Open any tenancy file to calculate exact dates, draft a notice, or
             log service.
           </p>
         </div>
+
         {horizonTenancies.length === 0 ? (
           <div className="p-5">
             <EmptyState
+              icon={<Gavel size={22} weight="regular" />}
               title="No tenancies in the immediate notice horizon"
               description="Active tenancies approaching expiration or the 6-month statutory notice checkpoint will appear here automatically."
             />
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs font-medium text-[var(--ink-secondary)]">
-                  <th className="px-4 py-2.5">Tenant &amp; premises</th>
-                  <th className="px-4 py-2.5">Cycle end</th>
-                  <th className="px-4 py-2.5">Notice cutoff</th>
-                  <th className="px-4 py-2.5">Urgency</th>
-                  <th className="px-4 py-2.5 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-hairline)]">
-                {horizonTenancies.map((row) => {
-                  const calc = calculateNoticeToQuitWindow({
-                    tenancyType: row.tenancy_type as
-                      | "YEARLY"
-                      | "HALF_YEARLY"
-                      | "QUARTERLY"
-                      | "MONTHLY"
-                      | "FIXED_TERM",
-                    jurisdictionState: row.jurisdiction_state,
-                    currentCycleStart: row.current_cycle_start,
-                    currentCycleEnd: row.current_cycle_end,
-                    requiresNoticeToQuit: row.requires_notice_to_quit,
-                    noticePeriodValue: row.notice_period_value,
-                    noticePeriodUnit: row.notice_period_unit as
-                      | "MONTHS"
-                      | "WEEKS"
-                      | "DAYS"
-                      | null,
-                    anniversaryRuleApplies: row.anniversary_rule_applies,
-                    asOfDate: todayIso,
-                  });
+          <>
+            {/* Mobile Cards */}
+            <div className="divide-y divide-[var(--border-hairline)] md:hidden">
+              {horizonTenancies.map((row) => {
+                const calc = calculateNoticeToQuitWindow({
+                  tenancyType: row.tenancy_type as
+                    | "YEARLY"
+                    | "HALF_YEARLY"
+                    | "QUARTERLY"
+                    | "MONTHLY"
+                    | "FIXED_TERM",
+                  jurisdictionState: row.jurisdiction_state,
+                  currentCycleStart: row.current_cycle_start,
+                  currentCycleEnd: row.current_cycle_end,
+                  requiresNoticeToQuit: row.requires_notice_to_quit,
+                  noticePeriodValue: row.notice_period_value,
+                  noticePeriodUnit: row.notice_period_unit as
+                    | "MONTHS"
+                    | "WEEKS"
+                    | "DAYS"
+                    | null,
+                  anniversaryRuleApplies: row.anniversary_rule_applies,
+                  asOfDate: todayIso,
+                });
+                const tone =
+                  row.urgency_bucket === "OVERDUE"
+                    ? "overdue"
+                    : row.urgency_bucket === "DUE_1_30"
+                      ? "immediate"
+                      : row.urgency_bucket === "DUE_31_90"
+                        ? "watch"
+                        : "horizon";
 
-                  const tone =
-                    row.urgency_bucket === "OVERDUE"
-                      ? "overdue"
-                      : row.urgency_bucket === "DUE_1_30"
-                        ? "immediate"
-                        : row.urgency_bucket === "DUE_31_90"
-                          ? "watch"
-                          : "horizon";
-
-                  return (
-                    <tr key={row.tenancy_id}>
-                      <td className="px-4 py-2.5">
-                        <p className="font-medium text-[var(--ink-primary)]">
+                return (
+                  <Link
+                    key={row.tenancy_id}
+                    href={`/tenancies/${row.tenancy_id}`}
+                    className="block p-4 transition-colors hover:bg-[var(--surface-canvas)]"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-[var(--accent-chambers)]">
                           {row.tenant_name}
                         </p>
-                        <p className="text-xs text-[var(--ink-secondary)]">
+                        <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
                           {row.unit_label}, {row.property_title}
                         </p>
-                      </td>
-                      <td className="px-4 py-2.5 tabular-nums text-xs text-[var(--ink-primary)]">
-                        {row.current_cycle_end}
-                      </td>
-                      <td className="px-4 py-2.5 tabular-nums text-xs">
-                        {calc.requiresNoticeToQuit ? (
-                          <span
-                            className={
-                              calc.missedCurrentCycleWindow
-                                ? "font-medium text-[var(--status-overdue-fg)]"
-                                : "text-[var(--ink-primary)]"
-                            }
+                      </div>
+                      <Badge tone={tone} dot>
+                        {row.days_until_expiry < 0
+                          ? `${Math.abs(row.days_until_expiry)}d overdue`
+                          : `${row.days_until_expiry}d left`}
+                      </Badge>
+                    </div>
+                    <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums text-[var(--ink-secondary)]">
+                      <span>Cycle end: {row.current_cycle_end}</span>
+                      <span>
+                        Cutoff:{" "}
+                        {calc.requiresNoticeToQuit
+                          ? `${calc.latestServiceDate}${calc.missedCurrentCycleWindow ? " (missed)" : ""}`
+                          : "Fixed-term"}
+                      </span>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs font-medium text-[var(--ink-secondary)]">
+                    <th className="px-4 py-3">Tenant &amp; premises</th>
+                    <th className="px-4 py-3">Cycle end</th>
+                    <th className="px-4 py-3">Notice cutoff</th>
+                    <th className="px-4 py-3">Urgency</th>
+                    <th className="px-4 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-hairline)]">
+                  {horizonTenancies.map((row) => {
+                    const calc = calculateNoticeToQuitWindow({
+                      tenancyType: row.tenancy_type as
+                        | "YEARLY"
+                        | "HALF_YEARLY"
+                        | "QUARTERLY"
+                        | "MONTHLY"
+                        | "FIXED_TERM",
+                      jurisdictionState: row.jurisdiction_state,
+                      currentCycleStart: row.current_cycle_start,
+                      currentCycleEnd: row.current_cycle_end,
+                      requiresNoticeToQuit: row.requires_notice_to_quit,
+                      noticePeriodValue: row.notice_period_value,
+                      noticePeriodUnit: row.notice_period_unit as
+                        | "MONTHS"
+                        | "WEEKS"
+                        | "DAYS"
+                        | null,
+                      anniversaryRuleApplies: row.anniversary_rule_applies,
+                      asOfDate: todayIso,
+                    });
+
+                    const tone =
+                      row.urgency_bucket === "OVERDUE"
+                        ? "overdue"
+                        : row.urgency_bucket === "DUE_1_30"
+                          ? "immediate"
+                          : row.urgency_bucket === "DUE_31_90"
+                            ? "watch"
+                            : "horizon";
+
+                    return (
+                      <tr
+                        key={row.tenancy_id}
+                        className="transition-colors hover:bg-[var(--surface-canvas)]/70"
+                      >
+                        <td className="px-4 py-3">
+                          <p className="font-medium text-[var(--ink-primary)]">
+                            {row.tenant_name}
+                          </p>
+                          <p className="text-xs text-[var(--ink-secondary)]">
+                            {row.unit_label}, {row.property_title}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3 tabular-nums text-xs text-[var(--ink-primary)]">
+                          {row.current_cycle_end}
+                        </td>
+                        <td className="px-4 py-3 tabular-nums text-xs">
+                          {calc.requiresNoticeToQuit ? (
+                            <span
+                              className={
+                                calc.missedCurrentCycleWindow
+                                  ? "font-medium text-[var(--status-overdue-fg)]"
+                                  : "text-[var(--ink-primary)]"
+                              }
+                            >
+                              {calc.latestServiceDate}
+                              {calc.missedCurrentCycleWindow ? " (missed)" : ""}
+                            </span>
+                          ) : (
+                            <span className="text-[var(--ink-muted)]">
+                              Fixed-term (7-Day after expiry)
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge tone={tone} dot>
+                            {row.days_until_expiry < 0
+                              ? `${Math.abs(row.days_until_expiry)}d overdue`
+                              : `${row.days_until_expiry}d remaining`}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <Link
+                            href={`/tenancies/${row.tenancy_id}`}
+                            className="text-xs font-semibold text-[var(--accent-chambers)] hover:underline"
                           >
-                            {calc.latestServiceDate}
-                            {calc.missedCurrentCycleWindow ? " (missed)" : ""}
-                          </span>
-                        ) : (
-                          <span className="text-[var(--ink-muted)]">
-                            Fixed-term (7-Day after expiry)
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <Badge tone={tone}>
-                          {row.days_until_expiry < 0
-                            ? `${Math.abs(row.days_until_expiry)}d overdue`
-                            : `${row.days_until_expiry}d remaining`}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-2.5 text-right">
-                        <Link
-                          href={`/tenancies/${row.tenancy_id}`}
-                          className="text-xs font-medium text-[var(--accent-chambers)] hover:underline"
-                        >
-                          Manage notices
-                        </Link>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                            Manage notices
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
 
       {/* Issued & Drafted Notices Register */}
-      <section className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-ledger)]">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
+      <section className="overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-ledger)] shadow-[var(--shadow-card)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-4">
           <h2 className="text-sm font-semibold text-[var(--ink-primary)]">
             Notices register ({filteredNotices.length})
           </h2>
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1.5">
             {filterTabs.map((tab) => {
-              const active =
-                (statusFilter ?? "ALL") === tab;
+              const active = (statusFilter ?? "ALL") === tab;
               return (
                 <Link
                   key={tab}
                   href={tab === "ALL" ? "/notices" : `/notices?status=${tab}`}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                  className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                     active
                       ? "bg-[var(--accent-chambers)] text-white"
-                      : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)]"
+                      : "border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                   }`}
                 >
                   {tab === "ALL"
@@ -279,54 +356,31 @@ export default async function NoticesWorkbenchPage({
         </div>
 
         {filteredNotices.length === 0 ? (
-          <p className="px-5 py-6 text-sm text-[var(--ink-secondary)]">
+          <p className="px-5 py-7 text-sm text-[var(--ink-secondary)]">
             No notices match the selected filter.
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs font-medium text-[var(--ink-secondary)]">
-                  <th className="px-4 py-2.5">Notice type</th>
-                  <th className="px-4 py-2.5">Tenant &amp; premises</th>
-                  <th className="px-4 py-2.5">Served / expires</th>
-                  <th className="px-4 py-2.5">Status</th>
-                  <th className="px-4 py-2.5 text-right">Files</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-hairline)]">
-                {filteredNotices.map(({ notice, tenancy, tenant, unit, property }) => (
-                  <tr key={notice.id}>
-                    <td className="px-4 py-2.5">
-                      <p className="text-xs font-semibold text-[var(--ink-primary)]">
-                        {notice.noticeType.replaceAll("_", " ")}
-                      </p>
-                      {notice.counselVerifiedBy ? (
-                        <p className="text-[11px] text-[var(--status-active-fg)]">
-                          Counsel verified
+          <>
+            {/* Mobile Cards */}
+            <div className="divide-y divide-[var(--border-hairline)] md:hidden">
+              {filteredNotices.map(
+                ({ notice, tenancy, tenant, unit, property }) => (
+                  <div key={notice.id} className="space-y-2 p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-semibold text-[var(--ink-primary)]">
+                          {notice.noticeType.replaceAll("_", " ")}
                         </p>
-                      ) : notice.noticeType !== "RENEWAL_DEMAND" ? (
-                        <p className="text-[11px] text-[var(--status-watch-fg)]">
-                          Pending verification
+                        <Link
+                          href={`/tenancies/${tenancy.id}`}
+                          className="mt-0.5 block text-sm font-medium text-[var(--accent-chambers)] hover:underline"
+                        >
+                          {tenant.fullName}
+                        </Link>
+                        <p className="text-xs text-[var(--ink-secondary)]">
+                          {unit.unitLabel}, {property.title}
                         </p>
-                      ) : null}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <Link
-                        href={`/tenancies/${tenancy.id}`}
-                        className="font-medium text-[var(--accent-chambers)] hover:underline"
-                      >
-                        {tenant.fullName}
-                      </Link>
-                      <p className="text-xs text-[var(--ink-secondary)]">
-                        {unit.unitLabel}, {property.title}
-                      </p>
-                    </td>
-                    <td className="px-4 py-2.5 tabular-nums text-xs text-[var(--ink-secondary)]">
-                      <div>Served: {notice.servedDate ?? "—"}</div>
-                      <div>Expires: {notice.expiresDate ?? "—"}</div>
-                    </td>
-                    <td className="px-4 py-2.5">
+                      </div>
                       <Badge
                         tone={
                           notice.status === "SERVED"
@@ -337,35 +391,122 @@ export default async function NoticesWorkbenchPage({
                                 ? "watch"
                                 : "neutral"
                         }
+                        dot
                       >
                         {notice.status}
                       </Badge>
-                    </td>
-                    <td className="px-4 py-2.5 text-right">
-                      <div className="flex items-center justify-end gap-3">
-                        <a
-                          href={`/api/notices/${notice.id}/pdf`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-xs font-medium text-[var(--accent-chambers)] hover:underline"
-                        >
-                          PDF
-                        </a>
-                        <Link
-                          href={`/tenancies/${tenancy.id}`}
-                          className="text-xs text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                        >
-                          Open file
-                        </Link>
-                      </div>
-                    </td>
+                    </div>
+                    <div className="flex items-center justify-between border-t border-[var(--border-hairline)] pt-2 text-xs">
+                      <span className="tabular-nums text-[var(--ink-secondary)]">
+                        Expires: {notice.expiresDate ?? "—"}
+                      </span>
+                      <a
+                        href={`/api/notices/${notice.id}/pdf`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-[var(--accent-chambers)] hover:underline"
+                      >
+                        <FilePdf size={14} weight="regular" />
+                        PDF
+                      </a>
+                    </div>
+                  </div>
+                ),
+              )}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs font-medium text-[var(--ink-secondary)]">
+                    <th className="px-4 py-3">Notice type</th>
+                    <th className="px-4 py-3">Tenant &amp; premises</th>
+                    <th className="px-4 py-3">Served / expires</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Files</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-hairline)]">
+                  {filteredNotices.map(
+                    ({ notice, tenancy, tenant, unit, property }) => (
+                      <tr
+                        key={notice.id}
+                        className="transition-colors hover:bg-[var(--surface-canvas)]/70"
+                      >
+                        <td className="px-4 py-3">
+                          <p className="text-xs font-semibold text-[var(--ink-primary)]">
+                            {notice.noticeType.replaceAll("_", " ")}
+                          </p>
+                          {notice.counselVerifiedBy ? (
+                            <p className="text-[11px] font-medium text-[var(--status-active-fg)]">
+                              Counsel verified
+                            </p>
+                          ) : notice.noticeType !== "RENEWAL_DEMAND" ? (
+                            <p className="text-[11px] text-[var(--status-watch-fg)]">
+                              Pending verification
+                            </p>
+                          ) : null}
+                        </td>
+                        <td className="px-4 py-3">
+                          <Link
+                            href={`/tenancies/${tenancy.id}`}
+                            className="font-medium text-[var(--accent-chambers)] hover:underline"
+                          >
+                            {tenant.fullName}
+                          </Link>
+                          <p className="text-xs text-[var(--ink-secondary)]">
+                            {unit.unitLabel}, {property.title}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3 tabular-nums text-xs text-[var(--ink-secondary)]">
+                          <div>Served: {notice.servedDate ?? "—"}</div>
+                          <div>Expires: {notice.expiresDate ?? "—"}</div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge
+                            tone={
+                              notice.status === "SERVED"
+                                ? "immediate"
+                                : notice.status === "EXPIRED"
+                                  ? "overdue"
+                                  : notice.status === "DRAFT"
+                                    ? "watch"
+                                    : "neutral"
+                            }
+                            dot
+                          >
+                            {notice.status}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="flex items-center justify-end gap-3">
+                            <a
+                              href={`/api/notices/${notice.id}/pdf`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-chambers)] hover:underline"
+                            >
+                              <FilePdf size={14} weight="regular" />
+                              PDF
+                            </a>
+                            <Link
+                              href={`/tenancies/${tenancy.id}`}
+                              className="text-xs text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                            >
+                              Open file
+                            </Link>
+                          </div>
+                        </td>
+                      </tr>
+                    ),
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
-    </div>
+    </PageReveal>
   );
 }

@@ -34,7 +34,7 @@ export default async function SettingsPage() {
             </Link>
           ) : null}
         </div>
-        <h1 className="mt-2 text-xl font-semibold tracking-tight text-[var(--ink-primary)]">
+        <h1 className="mt-2 font-display text-2xl font-semibold tracking-[-0.015em] text-[var(--ink-primary)] sm:text-[26px]">
           Chamber settings
         </h1>
         <p className="mt-1 text-sm text-[var(--ink-secondary)]">

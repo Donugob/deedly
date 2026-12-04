@@ -1,16 +1,22 @@
 "use client";
 
+import { CheckCircle, WarningCircle } from "@phosphor-icons/react";
+import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { FieldLabel, Input } from "@/components/ui/input";
+import { FieldLabel, Input, PasswordInput } from "@/components/ui/input";
 import { signUp } from "@/lib/auth-client";
 
 export default function SignUpPage() {
   const router = useRouter();
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const hasMinLength = password.length >= 8;
+  const hasLetterAndNumber = /[A-Za-z]/.test(password) && /\d/.test(password);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -20,12 +26,10 @@ export default function SignUpPage() {
     const form = new FormData(e.currentTarget);
     const name = String(form.get("name") || "").trim();
     const email = String(form.get("email") || "").trim();
-    const password = String(form.get("password") || "");
 
     const res = await signUp.email({ name, email, password });
-    setLoading(false);
-
     if (res.error) {
+      setLoading(false);
       setError(res.error.message || "Unable to create account.");
       return;
     }
@@ -36,14 +40,15 @@ export default function SignUpPage() {
 
   return (
     <div>
-      <h1 className="text-base font-semibold text-[var(--ink-primary)]">
+      <h1 className="font-display text-2xl font-semibold tracking-[-0.015em] text-[var(--ink-primary)]">
         Create your counsel account
       </h1>
-      <p className="mt-1 text-sm text-[var(--ink-secondary)]">
-        Set up your credentials first, then configure your chamber letterhead.
+      <p className="mt-1.5 text-sm text-[var(--ink-secondary)]">
+        Set up your credentials first, then configure your chamber workspace in
+        three quick steps.
       </p>
 
-      <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+      <form onSubmit={handleSubmit} className="mt-6 space-y-4">
         <div>
           <FieldLabel htmlFor="name" required>
             Full name
@@ -54,6 +59,7 @@ export default function SignUpPage() {
             type="text"
             autoComplete="name"
             required
+            autoFocus
             placeholder="Adaeze Okafor, Esq."
           />
         </div>
@@ -76,33 +82,71 @@ export default function SignUpPage() {
           <FieldLabel htmlFor="password" required>
             Password
           </FieldLabel>
-          <Input
+          {/* Placed above input so mobile keyboards never cover guidance */}
+          <div className="mb-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+            <span
+              className={`inline-flex items-center gap-1 transition-colors ${
+                hasMinLength
+                  ? "font-medium text-[var(--status-active-fg)]"
+                  : "text-[var(--ink-muted)]"
+              }`}
+            >
+              <CheckCircle
+                size={12}
+                weight={hasMinLength ? "fill" : "regular"}
+              />
+              At least 8 characters
+            </span>
+            <span
+              className={`inline-flex items-center gap-1 transition-colors ${
+                hasLetterAndNumber
+                  ? "font-medium text-[var(--status-active-fg)]"
+                  : "text-[var(--ink-muted)]"
+              }`}
+            >
+              <CheckCircle
+                size={12}
+                weight={hasLetterAndNumber ? "fill" : "regular"}
+              />
+              Letters &amp; numbers recommended
+            </span>
+          </div>
+          <PasswordInput
             id="password"
             name="password"
-            type="password"
             autoComplete="new-password"
             minLength={8}
             required
-            placeholder="At least 8 characters"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Create a strong password"
           />
         </div>
 
-        {error ? (
-          <p className="rounded bg-[var(--status-overdue-bg)] px-3 py-2 text-xs text-[var(--status-overdue-fg)]">
-            {error}
-          </p>
-        ) : null}
+        <AnimatePresence>
+          {error ? (
+            <motion.div
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              className="flex items-start gap-2 rounded-lg border border-[var(--status-overdue-border)] bg-[var(--status-overdue-bg)] px-3 py-2.5 text-xs font-medium text-[var(--status-overdue-fg)]"
+            >
+              <WarningCircle size={15} weight="fill" className="mt-0.5 shrink-0" />
+              <span>{error}</span>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
 
-        <Button type="submit" disabled={loading} className="w-full">
+        <Button type="submit" loading={loading} size="lg" className="w-full">
           {loading ? "Creating account..." : "Continue to chamber setup"}
         </Button>
       </form>
 
-      <p className="mt-5 border-t border-[var(--border-hairline)] pt-4 text-center text-xs text-[var(--ink-secondary)]">
+      <p className="mt-6 border-t border-[var(--border-hairline)] pt-5 text-center text-xs text-[var(--ink-secondary)]">
         Already registered?{" "}
         <Link
           href="/sign-in"
-          className="font-medium text-[var(--accent-chambers)] hover:underline"
+          className="font-semibold text-[var(--accent-chambers)] hover:underline"
         >
           Sign in
         </Link>

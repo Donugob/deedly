@@ -7,17 +7,20 @@ import {
   Buildings,
   Check,
   Scales,
+  WarningCircle,
 } from "@phosphor-icons/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FieldLabel, Input, Select, Textarea } from "@/components/ui/input";
+import { WizardStepTransition } from "@/components/ui/motion";
 import { createChamberAction } from "@/modules/chambers/actions";
 
 const STEPS = [
-  { id: 1, title: "Identity", icon: Buildings },
-  { id: 2, title: "Defaults", icon: Scales },
-  { id: 3, title: "Trust bank", icon: Bank },
-] as const;
+  { id: 1 as const, title: "Identity", icon: Buildings },
+  { id: 2 as const, title: "Defaults", icon: Scales },
+  { id: 3 as const, title: "Trust bank", icon: Bank },
+];
 
 interface OnboardingValues {
   name: string;
@@ -37,6 +40,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function OnboardingPage() {
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [direction, setDirection] = useState<1 | -1>(1);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -80,19 +84,23 @@ export default function OnboardingPage() {
     return null;
   }
 
+  function goToStep(target: 1 | 2 | 3) {
+    setDirection(target > step ? 1 : -1);
+    setError(null);
+    setStep(target);
+  }
+
   function handleNext() {
     const err = validateStep(step);
     if (err) {
       setError(err);
       return;
     }
-    setError(null);
-    setStep((prev) => (prev === 1 ? 2 : 3));
+    goToStep(step === 1 ? 2 : 3);
   }
 
   function handleBack() {
-    setError(null);
-    setStep((prev) => (prev === 3 ? 2 : 1));
+    goToStep(step === 3 ? 2 : 1);
   }
 
   async function handleFinalSubmit(e: React.FormEvent) {
@@ -104,13 +112,13 @@ export default function OnboardingPage() {
 
     const err1 = validateStep(1);
     if (err1) {
-      setStep(1);
+      goToStep(1);
       setError(err1);
       return;
     }
     const err2 = validateStep(2);
     if (err2) {
-      setStep(2);
+      goToStep(2);
       setError(err2);
       return;
     }
@@ -142,8 +150,6 @@ export default function OnboardingPage() {
         setLoading(false);
       }
     } catch (err) {
-      // Next.js redirect() throws a special NEXT_REDIRECT error on success;
-      // only show an error if it is a genuine failure
       const digest = (err as { digest?: string })?.digest;
       if (typeof digest === "string" && digest.startsWith("NEXT_REDIRECT")) {
         throw err;
@@ -159,276 +165,325 @@ export default function OnboardingPage() {
 
   return (
     <div>
-      <div className="mb-5">
-        <h1 className="text-base font-semibold text-[var(--ink-primary)]">
-          Set up your chamber workspace
+      <div className="mb-6">
+        <h1 className="font-display text-2xl font-semibold tracking-[-0.015em] text-[var(--ink-primary)]">
+          Set up your chamber
         </h1>
         <p className="mt-1 text-xs text-[var(--ink-secondary)]">
-          Step {step} of {STEPS.length} — These details appear on serialized
-          rent receipts, statutory notices, and remittance statements.
+          Step {step} of {STEPS.length} — Used on your serialized rent receipts,
+          statutory notices, and remittance statements.
         </p>
 
-        {/* Step Indicator */}
-        <ol className="mt-4 grid grid-cols-3 gap-2" aria-label="Setup steps">
-          {STEPS.map((item) => {
-            const Icon = item.icon;
-            const isComplete = step > item.id;
-            const isActive = step === item.id;
-            return (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (item.id < step) {
-                      setError(null);
-                      setStep(item.id);
-                    }
-                  }}
-                  disabled={item.id > step}
-                  className={`flex w-full items-center gap-2 rounded-md border px-2.5 py-2 text-left text-xs font-medium transition-colors ${
-                    isActive
-                      ? "border-[var(--accent-chambers)] bg-[var(--surface-subtle)] text-[var(--accent-chambers)]"
-                      : isComplete
-                        ? "border-[var(--status-active-border)] bg-[var(--status-active-bg)] text-[var(--status-active-fg)] hover:opacity-90"
-                        : "border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-[var(--ink-muted)]"
-                  }`}
-                >
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-current text-[10px]">
-                    {isComplete ? (
-                      <Check size={11} weight="bold" />
-                    ) : (
-                      <Icon size={12} weight="regular" />
-                    )}
-                  </span>
-                  <span className="truncate">{item.title}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
+        {/* Animated Stepper */}
+        <nav aria-label="Onboarding progress" className="mt-4">
+          <div className="mb-2.5 h-1 overflow-hidden rounded-full bg-[var(--surface-subtle)]">
+            <motion.div
+              className="h-full rounded-full bg-[var(--accent-chambers)]"
+              initial={false}
+              animate={{ width: `${(step / STEPS.length) * 100}%` }}
+              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+            />
+          </div>
+
+          <ol className="grid grid-cols-3 gap-2">
+            {STEPS.map((item) => {
+              const Icon = item.icon;
+              const isComplete = step > item.id;
+              const isActive = step === item.id;
+              return (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    aria-current={isActive ? "step" : undefined}
+                    onClick={() => {
+                      if (item.id < step) goToStep(item.id);
+                    }}
+                    disabled={item.id > step}
+                    className={`flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition-colors ${
+                      isActive
+                        ? "border-[var(--accent-chambers)] bg-[var(--accent-chambers-soft)] text-[var(--accent-chambers)]"
+                        : isComplete
+                          ? "cursor-pointer border-[var(--status-active-border)] bg-[var(--status-active-bg)] text-[var(--status-active-fg)] hover:opacity-90"
+                          : "border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-[var(--ink-muted)]"
+                    }`}
+                  >
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-current text-[10px]">
+                      {isComplete ? (
+                        <Check size={11} weight="bold" />
+                      ) : (
+                        <Icon size={12} weight="regular" />
+                      )}
+                    </span>
+                    <span className="truncate">{item.title}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
       </div>
 
       <form onSubmit={handleFinalSubmit} className="space-y-4">
-        {/* Step 1: Chamber Identity */}
-        {step === 1 ? (
-          <div className="space-y-4">
-            <div>
-              <FieldLabel htmlFor="name" required>
-                Chamber / firm name
-              </FieldLabel>
-              <Input
-                id="name"
-                name="name"
-                required
-                autoFocus
-                value={values.name}
-                onChange={(e) => updateField("name", e.target.value)}
-                placeholder="Okafor & Associates Legal Practitioners"
-              />
-            </div>
-
-            <div>
-              <FieldLabel htmlFor="email" required>
-                Official chamber email
-              </FieldLabel>
-              <Input
-                id="email"
-                name="email"
-                type="email"
-                required
-                value={values.email}
-                onChange={(e) => updateField("email", e.target.value)}
-                placeholder="info@okaforlaw.ng"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <WizardStepTransition stepKey={step} direction={direction}>
+          {/* Step 1: Chamber Identity */}
+          {step === 1 ? (
+            <div className="space-y-4">
               <div>
-                <FieldLabel htmlFor="phone">Phone number</FieldLabel>
-                <Input
-                  id="phone"
-                  name="phone"
-                  value={values.phone}
-                  onChange={(e) => updateField("phone", e.target.value)}
-                  placeholder="+234 803 000 0000"
-                />
-              </div>
-              <div>
-                <FieldLabel htmlFor="rcNumber">CAC / BN number</FieldLabel>
-                <Input
-                  id="rcNumber"
-                  name="rcNumber"
-                  value={values.rcNumber}
-                  onChange={(e) => updateField("rcNumber", e.target.value)}
-                  placeholder="BN-1234567"
-                />
-              </div>
-            </div>
-          </div>
-        ) : null}
-
-        {/* Step 2: Fiduciary Defaults & Letterhead */}
-        {step === 2 ? (
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <FieldLabel htmlFor="defaultCurrency">
-                  Default currency
+                <FieldLabel htmlFor="name" required>
+                  Chamber / firm name
                 </FieldLabel>
-                <Select
-                  id="defaultCurrency"
-                  name="defaultCurrency"
-                  value={values.defaultCurrency}
-                  onChange={(e) =>
-                    updateField(
-                      "defaultCurrency",
-                      e.target.value as OnboardingValues["defaultCurrency"],
-                    )
-                  }
+                <Input
+                  id="name"
+                  name="name"
+                  required
+                  autoFocus
+                  enterKeyHint="next"
+                  value={values.name}
+                  onChange={(e) => updateField("name", e.target.value)}
+                  placeholder="Okafor & Associates Legal Practitioners"
+                />
+              </div>
+
+              <div>
+                <FieldLabel htmlFor="email" required>
+                  Official chamber email
+                </FieldLabel>
+                <Input
+                  id="email"
+                  name="email"
+                  type="email"
+                  required
+                  enterKeyHint="next"
+                  value={values.email}
+                  onChange={(e) => updateField("email", e.target.value)}
+                  placeholder="info@okaforlaw.ng"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <FieldLabel htmlFor="phone">Phone number</FieldLabel>
+                  <Input
+                    id="phone"
+                    name="phone"
+                    value={values.phone}
+                    onChange={(e) => updateField("phone", e.target.value)}
+                    placeholder="+234 803 000 0000"
+                  />
+                </div>
+                <div>
+                  <FieldLabel htmlFor="rcNumber">CAC / BN number</FieldLabel>
+                  <Input
+                    id="rcNumber"
+                    name="rcNumber"
+                    value={values.rcNumber}
+                    onChange={(e) => updateField("rcNumber", e.target.value)}
+                    placeholder="BN-1234567"
+                  />
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {/* Step 2: Fiduciary Defaults & Letterhead */}
+          {step === 2 ? (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <FieldLabel htmlFor="defaultCurrency">
+                    Default currency
+                  </FieldLabel>
+                  <Select
+                    id="defaultCurrency"
+                    name="defaultCurrency"
+                    autoFocus
+                    value={values.defaultCurrency}
+                    onChange={(e) =>
+                      updateField(
+                        "defaultCurrency",
+                        e.target.value as OnboardingValues["defaultCurrency"],
+                      )
+                    }
+                  >
+                    <option value="NGN">NGN (Nigerian Naira)</option>
+                    <option value="USD">USD (US Dollar)</option>
+                    <option value="GBP">GBP (British Pound)</option>
+                    <option value="EUR">EUR (Euro)</option>
+                  </Select>
+                </div>
+                <div>
+                  <FieldLabel htmlFor="defaultCommissionPercent">
+                    Default management fee (%)
+                  </FieldLabel>
+                  <Input
+                    id="defaultCommissionPercent"
+                    name="defaultCommissionPercent"
+                    type="number"
+                    step="0.25"
+                    min="0"
+                    max="100"
+                    value={values.defaultCommissionPercent}
+                    onChange={(e) =>
+                      updateField("defaultCommissionPercent", e.target.value)
+                    }
+                    className="tabular-nums"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <FieldLabel
+                  htmlFor="letterheadHeader"
+                  hint="Appears directly under your firm name on PDF receipts & notices"
                 >
-                  <option value="NGN">NGN (Nigerian Naira)</option>
-                  <option value="USD">USD (US Dollar)</option>
-                  <option value="GBP">GBP (British Pound)</option>
-                  <option value="EUR">EUR (Euro)</option>
-                </Select>
-              </div>
-              <div>
-                <FieldLabel htmlFor="defaultCommissionPercent">
-                  Default management fee (%)
+                  Letterhead descriptor (optional)
                 </FieldLabel>
                 <Input
-                  id="defaultCommissionPercent"
-                  name="defaultCommissionPercent"
-                  type="number"
-                  step="0.25"
-                  min="0"
-                  max="100"
-                  value={values.defaultCommissionPercent}
+                  id="letterheadHeader"
+                  name="letterheadHeader"
+                  value={values.letterheadHeader}
                   onChange={(e) =>
-                    updateField("defaultCommissionPercent", e.target.value)
+                    updateField("letterheadHeader", e.target.value)
                   }
-                  className="tabular-nums"
+                  placeholder="Barristers, Solicitors & Property Consultants"
                 />
               </div>
-            </div>
 
-            <div>
-              <FieldLabel htmlFor="letterheadHeader">
-                Letterhead descriptor (optional)
-              </FieldLabel>
-              <Input
-                id="letterheadHeader"
-                name="letterheadHeader"
-                value={values.letterheadHeader}
-                onChange={(e) =>
-                  updateField("letterheadHeader", e.target.value)
-                }
-                placeholder="Barristers, Solicitors & Property Consultants"
-              />
-            </div>
-
-            <div>
-              <FieldLabel htmlFor="address">Chamber office address</FieldLabel>
-              <Textarea
-                id="address"
-                name="address"
-                value={values.address}
-                onChange={(e) => updateField("address", e.target.value)}
-                placeholder="14 Adeola Odeku Street, Victoria Island, Lagos"
-              />
-            </div>
-          </div>
-        ) : null}
-
-        {/* Step 3: Client Trust Bank & Summary */}
-        {step === 3 ? (
-          <div className="space-y-4">
-            <p className="text-xs text-[var(--ink-secondary)]">
-              Optional — add your client trust account details now, or skip and
-              configure them anytime in Chamber settings.
-            </p>
-
-            <div>
-              <FieldLabel htmlFor="bankName">Client trust bank</FieldLabel>
-              <Input
-                id="bankName"
-                name="bankName"
-                value={values.bankName}
-                onChange={(e) => updateField("bankName", e.target.value)}
-                placeholder="GTBank / Zenith / Access Bank"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <FieldLabel htmlFor="bankAccountNumber">
-                  Trust account number
-                </FieldLabel>
-                <Input
-                  id="bankAccountNumber"
-                  name="bankAccountNumber"
-                  value={values.bankAccountNumber}
-                  onChange={(e) =>
-                    updateField("bankAccountNumber", e.target.value)
-                  }
-                  placeholder="0123456789"
-                  className="tabular-nums"
+                <FieldLabel htmlFor="address">Chamber office address</FieldLabel>
+                <Textarea
+                  id="address"
+                  name="address"
+                  value={values.address}
+                  onChange={(e) => updateField("address", e.target.value)}
+                  placeholder="14 Adeola Odeku Street, Victoria Island, Lagos"
                 />
               </div>
-              <div>
-                <FieldLabel htmlFor="bankAccountName">
-                  Trust account name
-                </FieldLabel>
-                <Input
-                  id="bankAccountName"
-                  name="bankAccountName"
-                  value={values.bankAccountName}
-                  onChange={(e) =>
-                    updateField("bankAccountName", e.target.value)
-                  }
-                  placeholder="Okafor & Associates Client Account"
-                />
+
+              {/* Live Letterhead Preview */}
+              <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5">
+                <p className="text-[11px] font-medium text-[var(--ink-muted)]">
+                  Live PDF letterhead preview
+                </p>
+                <div className="mt-2 border-b-[1.5px] border-[var(--accent-chambers)] pb-2">
+                  <p className="font-display text-sm font-semibold text-[var(--accent-chambers)]">
+                    {values.name.trim() || "Your Chamber Name"}
+                  </p>
+                  {values.letterheadHeader.trim() ? (
+                    <p className="text-[11px] text-[var(--ink-secondary)]">
+                      {values.letterheadHeader.trim()}
+                    </p>
+                  ) : null}
+                  <p className="mt-0.5 truncate text-[10px] text-[var(--ink-muted)]">
+                    {[values.address.trim(), values.phone.trim(), values.email.trim()]
+                      .filter(Boolean)
+                      .join(" · ") || "Address · Phone · Email"}
+                  </p>
+                </div>
+                <div className="mt-0.5 h-[1.5px] w-full bg-[var(--accent-brass)]/70" />
               </div>
             </div>
+          ) : null}
 
-            {/* Compact Review Box */}
-            <div className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3 text-xs">
-              <p className="font-semibold text-[var(--ink-primary)]">
-                Workspace summary
+          {/* Step 3: Client Trust Bank & Review */}
+          {step === 3 ? (
+            <div className="space-y-4">
+              <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
+                Optional — record your dedicated client trust account now, or
+                skip and configure it later under Chamber settings.
               </p>
-              <dl className="mt-2 space-y-1 text-[var(--ink-secondary)]">
-                <div className="flex justify-between gap-2">
-                  <dt>Chamber</dt>
-                  <dd className="truncate font-medium text-[var(--ink-primary)]">
-                    {values.name}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <dt>Email</dt>
-                  <dd className="truncate font-medium text-[var(--ink-primary)]">
-                    {values.email}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <dt>Currency &amp; fee</dt>
-                  <dd className="tabular-nums font-medium text-[var(--ink-primary)]">
-                    {values.defaultCurrency} ·{" "}
-                    {values.defaultCommissionPercent || "10"}%
-                  </dd>
-                </div>
-              </dl>
-            </div>
-          </div>
-        ) : null}
 
-        {error ? (
-          <p className="rounded-md border border-[var(--status-overdue-border)] bg-[var(--status-overdue-bg)] px-3 py-2 text-xs font-medium text-[var(--status-overdue-fg)]">
-            {error}
-          </p>
-        ) : null}
+              <div>
+                <FieldLabel htmlFor="bankName">Client trust bank</FieldLabel>
+                <Input
+                  id="bankName"
+                  name="bankName"
+                  autoFocus
+                  value={values.bankName}
+                  onChange={(e) => updateField("bankName", e.target.value)}
+                  placeholder="GTBank / Zenith / Access Bank"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <FieldLabel htmlFor="bankAccountNumber">
+                    Trust account number
+                  </FieldLabel>
+                  <Input
+                    id="bankAccountNumber"
+                    name="bankAccountNumber"
+                    value={values.bankAccountNumber}
+                    onChange={(e) =>
+                      updateField("bankAccountNumber", e.target.value)
+                    }
+                    placeholder="0123456789"
+                    className="font-mono tabular-nums"
+                  />
+                </div>
+                <div>
+                  <FieldLabel htmlFor="bankAccountName">
+                    Trust account name
+                  </FieldLabel>
+                  <Input
+                    id="bankAccountName"
+                    name="bankAccountName"
+                    value={values.bankAccountName}
+                    onChange={(e) =>
+                      updateField("bankAccountName", e.target.value)
+                    }
+                    placeholder="Okafor & Associates Client Account"
+                  />
+                </div>
+              </div>
+
+              {/* Compact Review Card */}
+              <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-3.5 text-xs">
+                <p className="font-semibold text-[var(--ink-primary)]">
+                  Workspace summary
+                </p>
+                <dl className="mt-2 space-y-1.5 text-[var(--ink-secondary)]">
+                  <div className="flex justify-between gap-2">
+                    <dt>Chamber</dt>
+                    <dd className="truncate font-medium text-[var(--ink-primary)]">
+                      {values.name}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt>Official email</dt>
+                    <dd className="truncate font-medium text-[var(--ink-primary)]">
+                      {values.email}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt>Currency &amp; fee</dt>
+                    <dd className="tabular-nums font-medium text-[var(--ink-primary)]">
+                      {values.defaultCurrency} ·{" "}
+                      {values.defaultCommissionPercent || "10"}%
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            </div>
+          ) : null}
+        </WizardStepTransition>
+
+        <AnimatePresence>
+          {error ? (
+            <motion.div
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              className="flex items-start gap-2 rounded-lg border border-[var(--status-overdue-border)] bg-[var(--status-overdue-bg)] px-3 py-2.5 text-xs font-medium text-[var(--status-overdue-fg)]"
+            >
+              <WarningCircle size={15} weight="fill" className="mt-0.5 shrink-0" />
+              <span>{error}</span>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
 
         {/* Wizard Navigation Footer */}
-        <div className="flex items-center justify-between gap-3 pt-2">
+        <div className="flex items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-4">
           {step > 1 ? (
             <Button
               type="button"
@@ -449,7 +504,7 @@ export default function OnboardingPage() {
               <ArrowRight size={15} weight="regular" />
             </Button>
           ) : (
-            <Button type="submit" disabled={loading}>
+            <Button type="submit" loading={loading}>
               {loading ? "Creating chamber..." : "Create chamber workspace"}
             </Button>
           )}

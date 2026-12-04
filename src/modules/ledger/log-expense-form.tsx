@@ -1,9 +1,12 @@
 "use client";
 
+import { WarningCircle } from "@phosphor-icons/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
-import { FieldLabel, Input, Select } from "@/components/ui/input";
+import { CurrencyInput, FieldLabel, Input, Select } from "@/components/ui/input";
+import { useToast } from "@/components/ui/toast";
 import { logPropertyExpenseAction } from "./expense-actions";
 
 export function LogExpenseForm({
@@ -18,36 +21,46 @@ export function LogExpenseForm({
   todayIso: string;
 }) {
   const router = useRouter();
+  const { toast } = useToast();
+  const formRef = useRef<HTMLFormElement>(null);
   const [isPending, startTransition] = useTransition();
+  const [amountMajor, setAmountMajor] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
 
   function handleSubmit(formData: FormData) {
     setError(null);
-    setSuccess(null);
     startTransition(async () => {
       const res = await logPropertyExpenseAction(formData);
       if (!res.ok) {
         setError(res.error);
         return;
       }
-      setSuccess("Property expense deducted from Landlord Trust ledger.");
+      formRef.current?.reset();
+      setAmountMajor("");
+      toast({
+        title: "Property expense recorded",
+        description:
+          "Deducted from Landlord Trust and queued for the next client remittance.",
+      });
       router.refresh();
     });
   }
 
   return (
-    <form action={handleSubmit} className="space-y-4">
-      {error ? (
-        <div className="rounded-md border border-[var(--status-overdue-border)] bg-[var(--status-overdue-bg)] px-3 py-2 text-xs font-medium text-[var(--status-overdue-fg)]">
-          {error}
-        </div>
-      ) : null}
-      {success ? (
-        <div className="rounded-md border border-[var(--status-active-border)] bg-[var(--status-active-bg)] px-3 py-2 text-xs font-medium text-[var(--status-active-fg)]">
-          {success}
-        </div>
-      ) : null}
+    <form ref={formRef} action={handleSubmit} className="space-y-4">
+      <AnimatePresence>
+        {error ? (
+          <motion.div
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            className="flex items-start gap-2 rounded-lg border border-[var(--status-overdue-border)] bg-[var(--status-overdue-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--status-overdue-fg)]"
+          >
+            <WarningCircle size={15} weight="fill" className="mt-0.5 shrink-0" />
+            <span>{error}</span>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
       <div className="grid gap-4 sm:grid-cols-3">
         {defaultPropertyId ? (
@@ -72,12 +85,13 @@ export function LogExpenseForm({
           <FieldLabel htmlFor="exp-amount" required>
             Amount ({defaultCurrency})
           </FieldLabel>
-          <Input
+          <CurrencyInput
             id="exp-amount"
             name="amountMajor"
-            type="text"
-            inputMode="decimal"
-            placeholder="e.g., 150000"
+            currency={defaultCurrency}
+            value={amountMajor}
+            onChange={(e) => setAmountMajor(e.target.value)}
+            placeholder="150000"
             required
           />
           <input type="hidden" name="currency" value={defaultCurrency} />
@@ -92,6 +106,7 @@ export function LogExpenseForm({
             name="transactionDate"
             type="date"
             defaultValue={todayIso}
+            className="tabular-nums"
             required
           />
         </div>
@@ -142,7 +157,7 @@ export function LogExpenseForm({
       </div>
 
       <div className="flex justify-end">
-        <Button type="submit" disabled={isPending}>
+        <Button type="submit" loading={isPending}>
           {isPending ? "Recording expense..." : "Record expense deduction"}
         </Button>
       </div>

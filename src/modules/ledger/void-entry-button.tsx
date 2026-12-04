@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { FieldLabel, Input } from "@/components/ui/input";
+import { ConfirmDialog } from "@/components/ui/motion";
+import { useToast } from "@/components/ui/toast";
 import { voidLedgerGroupAction } from "./actions";
 
 export function VoidEntryButton({
@@ -12,6 +13,7 @@ export function VoidEntryButton({
   transactionGroupId: string;
 }) {
   const router = useRouter();
+  const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [loading, setLoading] = useState(false);
@@ -28,58 +30,64 @@ export function VoidEntryButton({
     }
     setOpen(false);
     setReason("");
+    toast({
+      title: "Transaction group reversed",
+      description:
+        "Immutable VOID_REVERSAL entries have been appended to the trust ledger.",
+    });
     router.refresh();
   }
 
-  if (!open) {
-    return (
+  return (
+    <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
-        className="text-xs font-medium text-[var(--status-overdue-fg)] hover:underline"
+        onClick={() => {
+          setError(null);
+          setOpen(true);
+        }}
+        className="cursor-pointer text-xs font-medium text-[var(--status-overdue-fg)] hover:underline"
       >
         Void
       </button>
-    );
-  }
 
-  return (
-    <div className="mt-2 space-y-2 rounded border border-red-200 bg-[var(--status-overdue-bg)] p-2.5 text-left">
-      <p className="text-[11px] font-medium text-[var(--status-overdue-fg)]">
-        Reversing appends immutable VOID_REVERSAL entries for the entire
-        transaction group.
-      </p>
-      <Input
-        value={reason}
-        onChange={(e) => setReason(e.target.value)}
-        placeholder="Mandatory reversal reason (min 5 chars)"
-        className="h-8 text-xs"
-      />
-      {error ? (
-        <p className="text-[11px] text-[var(--status-overdue-fg)]">{error}</p>
-      ) : null}
-      <div className="flex items-center gap-2">
-        <Button
-          type="button"
-          variant="danger"
-          size="sm"
-          disabled={loading || reason.trim().length < 5}
-          onClick={handleVoid}
-        >
-          {loading ? "Voiding..." : "Confirm void"}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => {
+      <ConfirmDialog
+        open={open}
+        onClose={() => {
+          if (!loading) {
             setOpen(false);
             setError(null);
-          }}
-        >
-          Cancel
-        </Button>
-      </div>
-    </div>
+          }
+        }}
+        title="Void this transaction group?"
+        description="Because the fiduciary ledger is strictly append-only, voiding appends offsetting VOID_REVERSAL entries for every linked entry (rent + management fee) and logs the reversal permanently."
+        confirmLabel="Confirm reversal"
+        variant="danger"
+        loading={loading}
+        confirmDisabled={reason.trim().length < 5}
+        onConfirm={handleVoid}
+      >
+        <div className="space-y-2">
+          <FieldLabel
+            htmlFor={`void-reason-${transactionGroupId}`}
+            required
+            hint="Minimum 5 characters — recorded on the immutable audit trail"
+          >
+            Reason for reversal
+          </FieldLabel>
+          <Input
+            id={`void-reason-${transactionGroupId}`}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="e.g., Duplicate payment logged in error"
+          />
+          {error ? (
+            <p className="text-xs font-medium text-[var(--status-overdue-fg)]">
+              {error}
+            </p>
+          ) : null}
+        </div>
+      </ConfirmDialog>
+    </>
   );
 }

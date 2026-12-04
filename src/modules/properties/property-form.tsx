@@ -1,10 +1,27 @@
 "use client";
 
+import { Info, WarningCircle } from "@phosphor-icons/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { FieldLabel, Input, Select, Textarea } from "@/components/ui/input";
+import {
+  CurrencyInput,
+  FieldLabel,
+  Input,
+  Select,
+  Textarea,
+} from "@/components/ui/input";
+import { CollapsibleSection, FIDUCIARY_EASE } from "@/components/ui/motion";
+import { useToast } from "@/components/ui/toast";
 import { createPropertyAction } from "./actions";
+
+const SINGLE_UNIT_TYPES = new Set([
+  "DUPLEX",
+  "BUNGALOW",
+  "WAREHOUSE",
+  "BARE_LAND",
+]);
 
 export function PropertyForm({
   clients,
@@ -14,8 +31,12 @@ export function PropertyForm({
   defaultClientId?: string;
 }) {
   const router = useRouter();
+  const { toast } = useToast();
+  const [propertyType, setPropertyType] = useState("BLOCK_OF_FLATS");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const isSingleUnit = SINGLE_UNIT_TYPES.has(propertyType);
 
   async function handleSubmit(formData: FormData) {
     setError(null);
@@ -28,6 +49,13 @@ export function PropertyForm({
       return;
     }
 
+    toast({
+      title: "Property registered",
+      description: isSingleUnit
+        ? "A default Main Premises unit was created automatically."
+        : "You can now add individual flats, shops, or offices.",
+    });
+
     if (res.data?.id) {
       router.push(`/properties/${res.data.id}`);
     } else {
@@ -36,7 +64,7 @@ export function PropertyForm({
   }
 
   return (
-    <form action={handleSubmit} className="space-y-4">
+    <form action={handleSubmit} className="space-y-5">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <FieldLabel htmlFor="clientId" required>
@@ -60,16 +88,65 @@ export function PropertyForm({
           <FieldLabel htmlFor="propertyType" required>
             Property category
           </FieldLabel>
-          <Select id="propertyType" name="propertyType" defaultValue="BLOCK_OF_FLATS">
+          <Select
+            id="propertyType"
+            name="propertyType"
+            value={propertyType}
+            onChange={(e) => setPropertyType(e.target.value)}
+          >
             <option value="BLOCK_OF_FLATS">Block of flats (multi-unit)</option>
             <option value="COMMERCIAL_PLAZA">Commercial plaza (multi-unit)</option>
-            <option value="DUPLEX">Duplex (auto-creates 1 unit)</option>
-            <option value="BUNGALOW">Bungalow (auto-creates 1 unit)</option>
-            <option value="WAREHOUSE">Warehouse (auto-creates 1 unit)</option>
-            <option value="BARE_LAND">Bare land (auto-creates 1 unit)</option>
+            <option value="DUPLEX">Duplex (single-unit)</option>
+            <option value="BUNGALOW">Bungalow (single-unit)</option>
+            <option value="WAREHOUSE">Warehouse (single-unit)</option>
+            <option value="BARE_LAND">Bare land (single-unit)</option>
           </Select>
         </div>
       </div>
+
+      {/* Contextual Single vs Multi-Unit Guidance & Conditional Rent Input */}
+      <AnimatePresence mode="wait" initial={false}>
+        {isSingleUnit ? (
+          <motion.div
+            key="single-unit"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.2, ease: FIDUCIARY_EASE }}
+            className="overflow-hidden"
+          >
+            <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--accent-chambers-soft)]/50 p-4">
+              <FieldLabel
+                htmlFor="defaultUnitRent"
+                hint="A default Main Premises rentable unit will be created automatically with this target annual rent."
+              >
+                Target annual rent (NGN)
+              </FieldLabel>
+              <CurrencyInput
+                id="defaultUnitRent"
+                name="defaultUnitRent"
+                currency="NGN"
+                placeholder="e.g. 5000000"
+              />
+            </div>
+          </motion.div>
+        ) : (
+          <motion.div
+            key="multi-unit"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="flex items-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3.5 py-2.5 text-xs text-[var(--ink-secondary)]"
+          >
+            <Info size={15} weight="regular" className="shrink-0 text-[var(--accent-chambers)]" />
+            <span>
+              Multi-unit asset — after saving, you&apos;ll define each flat,
+              shop, or office wing on the property page.
+            </span>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <div>
         <FieldLabel htmlFor="title" required>
@@ -114,67 +191,76 @@ export function PropertyForm({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div>
-          <FieldLabel htmlFor="titleDocumentType">Title document type</FieldLabel>
-          <Input
-            id="titleDocumentType"
-            name="titleDocumentType"
-            placeholder="C of O / Deed of Assignment"
-          />
-        </div>
-        <div>
-          <FieldLabel htmlFor="titleRegistrationDetails">
-            Title registration details
-          </FieldLabel>
-          <Input
-            id="titleRegistrationDetails"
-            name="titleRegistrationDetails"
-            placeholder="Reg. No. 42/42/2018B"
-          />
-        </div>
-        <div>
-          <FieldLabel htmlFor="surveyPlanNumber">Survey plan number</FieldLabel>
-          <Input
-            id="surveyPlanNumber"
-            name="surveyPlanNumber"
-            placeholder="LS/D/LA2910"
-          />
-        </div>
-      </div>
+      {/* Collapsible Title & Survey Metadata */}
+      <CollapsibleSection
+        title="Title instrument, survey plan & notes"
+        description="C of O / Deed of Assignment details, registration particulars, and Power of Attorney notes."
+        badge="Optional"
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div>
+              <FieldLabel htmlFor="titleDocumentType">
+                Title document type
+              </FieldLabel>
+              <Input
+                id="titleDocumentType"
+                name="titleDocumentType"
+                placeholder="C of O / Deed of Assignment"
+              />
+            </div>
+            <div>
+              <FieldLabel htmlFor="titleRegistrationDetails">
+                Registration details
+              </FieldLabel>
+              <Input
+                id="titleRegistrationDetails"
+                name="titleRegistrationDetails"
+                placeholder="Reg. No. 42/42/2018B"
+              />
+            </div>
+            <div>
+              <FieldLabel htmlFor="surveyPlanNumber">
+                Survey plan number
+              </FieldLabel>
+              <Input
+                id="surveyPlanNumber"
+                name="surveyPlanNumber"
+                placeholder="LS/D/LA2910"
+              />
+            </div>
+          </div>
 
-      <div>
-        <FieldLabel htmlFor="defaultUnitRent">
-          Target annual rent (for standalone single-unit properties)
-        </FieldLabel>
-        <Input
-          id="defaultUnitRent"
-          name="defaultUnitRent"
-          className="tabular-nums"
-          placeholder="e.g. 5000000"
-        />
-      </div>
+          <div>
+            <FieldLabel htmlFor="notes">Notes</FieldLabel>
+            <Textarea
+              id="notes"
+              name="notes"
+              placeholder="Power of Attorney reference, estate restrictions, etc."
+            />
+          </div>
+        </div>
+      </CollapsibleSection>
 
-      <div>
-        <FieldLabel htmlFor="notes">Notes</FieldLabel>
-        <Textarea
-          id="notes"
-          name="notes"
-          placeholder="Power of Attorney reference, estate restrictions, etc."
-        />
-      </div>
-
-      {error ? (
-        <p className="rounded bg-[var(--status-overdue-bg)] px-3 py-2 text-xs text-[var(--status-overdue-fg)]">
-          {error}
-        </p>
-      ) : null}
+      <AnimatePresence>
+        {error ? (
+          <motion.div
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            className="flex items-start gap-2 rounded-lg border border-[var(--status-overdue-border)] bg-[var(--status-overdue-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--status-overdue-fg)]"
+          >
+            <WarningCircle size={15} weight="fill" className="mt-0.5 shrink-0" />
+            <span>{error}</span>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
       <div className="flex items-center justify-end gap-2 border-t border-[var(--border-hairline)] pt-4">
         <Button type="button" variant="secondary" onClick={() => router.back()}>
           Cancel
         </Button>
-        <Button type="submit" disabled={saving}>
+        <Button type="submit" loading={saving}>
           {saving ? "Saving..." : "Add property"}
         </Button>
       </div>

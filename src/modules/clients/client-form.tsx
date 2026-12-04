@@ -1,9 +1,13 @@
 "use client";
 
+import { WarningCircle } from "@phosphor-icons/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FieldLabel, Input, Select, Textarea } from "@/components/ui/input";
+import { CollapsibleSection } from "@/components/ui/motion";
+import { useToast } from "@/components/ui/toast";
 import { createClientAction, updateClientAction } from "./actions";
 
 interface ClientFormProps {
@@ -27,8 +31,16 @@ interface ClientFormProps {
 
 export function ClientForm({ defaultCurrency, initial }: ClientFormProps) {
   const router = useRouter();
+  const { toast } = useToast();
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const hasBankDetails = Boolean(
+    initial?.bankName || initial?.accountNumber || initial?.accountName,
+  );
+  const hasNotesOrAddress = Boolean(
+    initial?.residentialAddress || initial?.notes || initial?.secondaryPhone,
+  );
 
   async function handleSubmit(formData: FormData) {
     setError(null);
@@ -43,6 +55,13 @@ export function ClientForm({ defaultCurrency, initial }: ClientFormProps) {
       return;
     }
 
+    toast({
+      title: initial ? "Client profile updated" : "Client added",
+      description: initial
+        ? "Changes have been saved to the chamber ledger."
+        : "You can now register properties for this landlord.",
+    });
+
     if (!initial && res.data?.id) {
       router.push(`/clients/${res.data.id}`);
     } else {
@@ -51,162 +70,198 @@ export function ClientForm({ defaultCurrency, initial }: ClientFormProps) {
   }
 
   return (
-    <form action={handleSubmit} className="space-y-4">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div>
-          <FieldLabel htmlFor="fullName" required>
-            Full name / corporate entity
-          </FieldLabel>
-          <Input
-            id="fullName"
-            name="fullName"
-            required
-            defaultValue={initial?.fullName ?? ""}
-            placeholder="Engr. Babatunde Ogunleye"
-          />
+    <form action={handleSubmit} className="space-y-5">
+      {/* Core Essentials */}
+      <div className="space-y-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <FieldLabel htmlFor="fullName" required>
+              Full name / corporate entity
+            </FieldLabel>
+            <Input
+              id="fullName"
+              name="fullName"
+              required
+              defaultValue={initial?.fullName ?? ""}
+              placeholder="Engr. Babatunde Ogunleye"
+            />
+          </div>
+          <div>
+            <FieldLabel htmlFor="clientType" required>
+              Client type
+            </FieldLabel>
+            <Select
+              id="clientType"
+              name="clientType"
+              defaultValue={initial?.clientType ?? "INDIVIDUAL"}
+            >
+              <option value="INDIVIDUAL">Individual landlord</option>
+              <option value="CORPORATE">Corporate entity</option>
+              <option value="ESTATE_TRUST">Estate / family trust</option>
+            </Select>
+          </div>
         </div>
-        <div>
-          <FieldLabel htmlFor="clientType" required>
-            Client type
-          </FieldLabel>
-          <Select
-            id="clientType"
-            name="clientType"
-            defaultValue={initial?.clientType ?? "INDIVIDUAL"}
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <FieldLabel htmlFor="phone" required>
+              Primary phone
+            </FieldLabel>
+            <Input
+              id="phone"
+              name="phone"
+              required
+              defaultValue={initial?.phone ?? ""}
+              placeholder="+234 803 000 0000"
+            />
+          </div>
+          <div>
+            <FieldLabel htmlFor="email">Email address</FieldLabel>
+            <Input
+              id="email"
+              name="email"
+              type="email"
+              defaultValue={initial?.email ?? ""}
+              placeholder="landlord@example.ng"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <FieldLabel htmlFor="preferredCurrency">
+              Preferred settlement currency
+            </FieldLabel>
+            <Select
+              id="preferredCurrency"
+              name="preferredCurrency"
+              defaultValue={
+                (initial?.preferredCurrency ?? defaultCurrency).trim()
+              }
+            >
+              <option value="NGN">NGN (Nigerian Naira)</option>
+              <option value="USD">USD (US Dollar)</option>
+              <option value="GBP">GBP (British Pound)</option>
+              <option value="EUR">EUR (Euro)</option>
+            </Select>
+          </div>
+          <div>
+            <FieldLabel
+              htmlFor="customCommissionPercent"
+              hint="Leave blank to inherit your chamber's default fee"
+            >
+              Custom management fee (%)
+            </FieldLabel>
+            <Input
+              id="customCommissionPercent"
+              name="customCommissionPercent"
+              type="number"
+              step="0.25"
+              min="0"
+              max="100"
+              className="tabular-nums"
+              defaultValue={
+                initial?.customCommissionBps != null
+                  ? String(initial.customCommissionBps / 100)
+                  : ""
+              }
+              placeholder="Inherit chamber default"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Progressive Optional Sections */}
+      <CollapsibleSection
+        title="Payout bank account"
+        description="Printed on Client Remittance Statements for bank settlements."
+        badge="Optional"
+        defaultOpen={hasBankDetails}
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div>
+            <FieldLabel htmlFor="bankName">Payout bank</FieldLabel>
+            <Input
+              id="bankName"
+              name="bankName"
+              defaultValue={initial?.bankName ?? ""}
+              placeholder="Zenith Bank"
+            />
+          </div>
+          <div>
+            <FieldLabel htmlFor="accountNumber">Account number</FieldLabel>
+            <Input
+              id="accountNumber"
+              name="accountNumber"
+              className="font-mono tabular-nums"
+              defaultValue={initial?.accountNumber ?? ""}
+              placeholder="2001234567"
+            />
+          </div>
+          <div>
+            <FieldLabel htmlFor="accountName">Account holder name</FieldLabel>
+            <Input
+              id="accountName"
+              name="accountName"
+              defaultValue={initial?.accountName ?? ""}
+              placeholder="Account holder name"
+            />
+          </div>
+        </div>
+      </CollapsibleSection>
+
+      <CollapsibleSection
+        title="Correspondence address & fiduciary notes"
+        description="Secondary phone, formal notice address, and diaspora or retainer instructions."
+        badge="Optional"
+        defaultOpen={hasNotesOrAddress}
+      >
+        <div className="space-y-4">
+          <div>
+            <FieldLabel htmlFor="secondaryPhone">Secondary phone</FieldLabel>
+            <Input
+              id="secondaryPhone"
+              name="secondaryPhone"
+              defaultValue={initial?.secondaryPhone ?? ""}
+              placeholder="Optional alternate phone"
+            />
+          </div>
+          <div>
+            <FieldLabel htmlFor="residentialAddress">
+              Residential / correspondence address
+            </FieldLabel>
+            <Textarea
+              id="residentialAddress"
+              name="residentialAddress"
+              defaultValue={initial?.residentialAddress ?? ""}
+              placeholder="Address for formal notices and statements"
+            />
+          </div>
+          <div>
+            <FieldLabel htmlFor="notes">Fiduciary notes</FieldLabel>
+            <Textarea
+              id="notes"
+              name="notes"
+              defaultValue={initial?.notes ?? ""}
+              placeholder="Retainer instructions, diaspora contact preferences, etc."
+            />
+          </div>
+        </div>
+      </CollapsibleSection>
+
+      <AnimatePresence>
+        {error ? (
+          <motion.div
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            className="flex items-start gap-2 rounded-lg border border-[var(--status-overdue-border)] bg-[var(--status-overdue-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--status-overdue-fg)]"
           >
-            <option value="INDIVIDUAL">Individual landlord</option>
-            <option value="CORPORATE">Corporate entity</option>
-            <option value="ESTATE_TRUST">Estate / family trust</option>
-          </Select>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div>
-          <FieldLabel htmlFor="phone" required>
-            Primary phone
-          </FieldLabel>
-          <Input
-            id="phone"
-            name="phone"
-            required
-            defaultValue={initial?.phone ?? ""}
-            placeholder="+234 803 000 0000"
-          />
-        </div>
-        <div>
-          <FieldLabel htmlFor="secondaryPhone">Secondary phone</FieldLabel>
-          <Input
-            id="secondaryPhone"
-            name="secondaryPhone"
-            defaultValue={initial?.secondaryPhone ?? ""}
-            placeholder="Optional"
-          />
-        </div>
-        <div>
-          <FieldLabel htmlFor="email">Email address</FieldLabel>
-          <Input
-            id="email"
-            name="email"
-            type="email"
-            defaultValue={initial?.email ?? ""}
-            placeholder="landlord@example.ng"
-          />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div>
-          <FieldLabel htmlFor="preferredCurrency">Preferred currency</FieldLabel>
-          <Select
-            id="preferredCurrency"
-            name="preferredCurrency"
-            defaultValue={initial?.preferredCurrency ?? defaultCurrency}
-          >
-            <option value="NGN">NGN</option>
-            <option value="USD">USD</option>
-            <option value="GBP">GBP</option>
-            <option value="EUR">EUR</option>
-          </Select>
-        </div>
-        <div>
-          <FieldLabel htmlFor="customCommissionPercent">
-            Custom management fee (%)
-          </FieldLabel>
-          <Input
-            id="customCommissionPercent"
-            name="customCommissionPercent"
-            type="number"
-            step="0.25"
-            min="0"
-            max="100"
-            className="tabular-nums"
-            defaultValue={
-              initial?.customCommissionBps != null
-                ? String(initial.customCommissionBps / 100)
-                : ""
-            }
-            placeholder="Leave blank for chamber default"
-          />
-        </div>
-        <div>
-          <FieldLabel htmlFor="bankName">Payout bank</FieldLabel>
-          <Input
-            id="bankName"
-            name="bankName"
-            defaultValue={initial?.bankName ?? ""}
-            placeholder="Zenith Bank"
-          />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div>
-          <FieldLabel htmlFor="accountNumber">Payout account number</FieldLabel>
-          <Input
-            id="accountNumber"
-            name="accountNumber"
-            className="tabular-nums"
-            defaultValue={initial?.accountNumber ?? ""}
-            placeholder="2001234567"
-          />
-        </div>
-        <div>
-          <FieldLabel htmlFor="accountName">Payout account name</FieldLabel>
-          <Input
-            id="accountName"
-            name="accountName"
-            defaultValue={initial?.accountName ?? ""}
-            placeholder="Account holder name"
-          />
-        </div>
-      </div>
-
-      <div>
-        <FieldLabel htmlFor="residentialAddress">Residential / correspondence address</FieldLabel>
-        <Textarea
-          id="residentialAddress"
-          name="residentialAddress"
-          defaultValue={initial?.residentialAddress ?? ""}
-          placeholder="Address for formal notices and statements"
-        />
-      </div>
-
-      <div>
-        <FieldLabel htmlFor="notes">Fiduciary notes</FieldLabel>
-        <Textarea
-          id="notes"
-          name="notes"
-          defaultValue={initial?.notes ?? ""}
-          placeholder="Retainer instructions, diaspora contact preferences, etc."
-        />
-      </div>
-
-      {error ? (
-        <p className="rounded bg-[var(--status-overdue-bg)] px-3 py-2 text-xs text-[var(--status-overdue-fg)]">
-          {error}
-        </p>
-      ) : null}
+            <WarningCircle size={15} weight="fill" className="mt-0.5 shrink-0" />
+            <span>{error}</span>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
       <div className="flex items-center justify-end gap-2 border-t border-[var(--border-hairline)] pt-4">
         <Button
@@ -216,7 +271,7 @@ export function ClientForm({ defaultCurrency, initial }: ClientFormProps) {
         >
           Cancel
         </Button>
-        <Button type="submit" disabled={saving}>
+        <Button type="submit" loading={saving}>
           {saving ? "Saving..." : initial ? "Save changes" : "Add client"}
         </Button>
       </div>

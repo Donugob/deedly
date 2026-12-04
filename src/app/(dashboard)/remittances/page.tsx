@@ -1,7 +1,9 @@
+import { Bank, FilePdf, Plus } from "@phosphor-icons/react/dist/ssr";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
+import { PageReveal } from "@/components/ui/motion";
 import { withChamberContext } from "@/db";
 import { clients, remittances } from "@/db/schema";
 import { formatMinorUnits } from "@/lib/money";
@@ -12,10 +14,10 @@ export default async function RemittancesPage() {
   const ctx = await requireChamberContext();
   const canPrepare = hasPermission(ctx.role, "remittance:prepare");
 
-  const { statementRows, clientBalances } = await withChamberContext(
+  const { statementRows, clientBalances, allClients } = await withChamberContext(
     ctx.chamber.id,
     async (tx) => {
-      const [stmts, balances] = await Promise.all([
+      const [stmts, balances, clientList] = await Promise.all([
         tx
           .select({
             remittance: remittances,
@@ -51,53 +53,54 @@ export default async function RemittancesPage() {
             AND b.net_trust_balance_minor <> 0
           ORDER BY b.net_trust_balance_minor DESC
         `),
+        tx
+          .select({ id: clients.id, fullName: clients.fullName })
+          .from(clients)
+          .where(
+            and(eq(clients.chamberId, ctx.chamber.id), isNull(clients.archivedAt)),
+          ),
       ]);
 
-      return { statementRows: stmts, clientBalances: balances };
+      return {
+        statementRows: stmts,
+        clientBalances: balances,
+        allClients: clientList,
+      };
     },
   );
 
-  // Also list non-archived clients so users can always initiate a remittance
-  const allClients = await withChamberContext(ctx.chamber.id, (tx) =>
-    tx
-      .select({ id: clients.id, fullName: clients.fullName })
-      .from(clients)
-      .where(
-        and(eq(clients.chamberId, ctx.chamber.id), isNull(clients.archivedAt)),
-      ),
-  );
-
   return (
-    <div className="space-y-6">
+    <PageReveal className="space-y-6">
       <div className="flex flex-col justify-between gap-3 border-b border-[var(--border-hairline)] pb-4 sm:flex-row sm:items-end">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[var(--ink-primary)]">
+          <h1 className="font-display text-2xl font-semibold tracking-[-0.015em] text-[var(--ink-primary)] sm:text-[26px]">
             Client remittances
           </h1>
           <p className="mt-1 text-sm text-[var(--ink-secondary)]">
             Reconcile gross collections, management fees, and authorized property
-            expenses into auditable client settlement statements.
+            expenses into auditable settlement statements.
           </p>
         </div>
         {canPrepare && allClients.length > 0 ? (
           <Link
             href="/remittances/new"
-            className="inline-flex h-9 items-center rounded-md bg-[var(--accent-chambers)] px-3.5 text-sm font-medium text-white hover:bg-[var(--accent-chambers-hover)]"
+            className="inline-flex h-9.5 items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-chambers)] px-4 text-sm font-medium text-white shadow-[0_1px_2px_rgba(14,27,23,0.18)] transition-all hover:bg-[var(--accent-chambers-hover)] active:scale-[0.985]"
           >
+            <Plus size={15} weight="bold" />
             New remittance batch
           </Link>
         ) : null}
       </div>
 
       {/* Outstanding Landlord Trust Balances */}
-      <section className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-ledger)]">
-        <div className="border-b border-[var(--border-hairline)] px-5 py-3.5">
+      <section className="overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-ledger)] shadow-[var(--shadow-card)]">
+        <div className="border-b border-[var(--border-hairline)] px-5 py-4">
           <h2 className="text-sm font-semibold text-[var(--ink-primary)]">
             Unsettled client trust balances ({clientBalances.length})
           </h2>
           <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
             Computed strictly from the LANDLORD_TRUST bucket (caution deposits
-            and service charges are isolated).
+            and service charges remain ring-fenced).
           </p>
         </div>
         {clientBalances.length === 0 ? (
@@ -139,7 +142,7 @@ export default async function RemittancesPage() {
                     {canPrepare && bal > 0n ? (
                       <Link
                         href={`/remittances/new?clientId=${row.client_id}&currency=${row.currency.trim()}`}
-                        className="text-xs font-medium text-[var(--accent-chambers)] hover:underline"
+                        className="text-xs font-semibold text-[var(--accent-chambers)] hover:underline"
                       >
                         Prepare statement
                       </Link>
@@ -153,8 +156,8 @@ export default async function RemittancesPage() {
       </section>
 
       {/* Remittance Statements History */}
-      <section className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-ledger)]">
-        <div className="border-b border-[var(--border-hairline)] px-5 py-3.5">
+      <section className="overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-ledger)] shadow-[var(--shadow-card)]">
+        <div className="border-b border-[var(--border-hairline)] px-5 py-4">
           <h2 className="text-sm font-semibold text-[var(--ink-primary)]">
             Remittance statements ({statementRows.length})
           </h2>
@@ -162,90 +165,159 @@ export default async function RemittancesPage() {
         {statementRows.length === 0 ? (
           <div className="p-5">
             <EmptyState
+              icon={<Bank size={22} weight="regular" />}
               title="No remittance statements drafted yet"
-              description="Prepare a remittance statement to group rent receipts, commission deductions, and approved expenses for a landlord payout."
+              description="Prepare a remittance statement to bundle rent receipts, commission deductions, and approved expenses for a landlord payout."
             />
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs font-medium text-[var(--ink-secondary)]">
-                  <th className="px-4 py-2.5">Statement #</th>
-                  <th className="px-4 py-2.5">Client</th>
-                  <th className="px-4 py-2.5 text-right">Gross</th>
-                  <th className="px-4 py-2.5 text-right">Deductions</th>
-                  <th className="px-4 py-2.5 text-right">Net payout</th>
-                  <th className="px-4 py-2.5">Status</th>
-                  <th className="px-4 py-2.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-hairline)]">
-                {statementRows.map(({ remittance, clientName }) => {
-                  const currency = remittance.currency.trim();
-                  return (
-                    <tr key={remittance.id}>
-                      <td className="px-4 py-2.5 tabular-nums font-medium text-[var(--accent-chambers)]">
+          <>
+            {/* Mobile Cards */}
+            <div className="divide-y divide-[var(--border-hairline)] md:hidden">
+              {statementRows.map(({ remittance, clientName }) => {
+                const currency = remittance.currency.trim();
+                return (
+                  <div key={remittance.id} className="space-y-2.5 p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
                         <Link
                           href={`/remittances/${remittance.id}`}
-                          className="hover:underline"
+                          className="font-mono text-sm font-semibold text-[var(--accent-chambers)] hover:underline"
                         >
                           {remittance.statementNumber}
                         </Link>
-                      </td>
-                      <td className="px-4 py-2.5 text-[var(--ink-primary)]">
-                        {clientName}
-                      </td>
-                      <td className="px-4 py-2.5 text-right tabular-nums">
-                        {formatMinorUnits(remittance.grossCollectedMinor, currency)}
-                      </td>
-                      <td className="px-4 py-2.5 text-right tabular-nums text-[var(--status-overdue-fg)]">
-                        -{formatMinorUnits(remittance.totalDeductionsMinor, currency)}
-                      </td>
-                      <td className="px-4 py-2.5 text-right tabular-nums font-semibold">
+                        <p className="text-xs text-[var(--ink-secondary)]">
+                          {clientName}
+                        </p>
+                      </div>
+                      <Badge
+                        tone={
+                          remittance.status === "PAID"
+                            ? "active"
+                            : remittance.status === "APPROVED"
+                              ? "immediate"
+                              : remittance.status === "VOIDED"
+                                ? "overdue"
+                                : "watch"
+                        }
+                        dot
+                      >
+                        {remittance.status}
+                      </Badge>
+                    </div>
+                    <div className="flex items-center justify-between border-t border-[var(--border-hairline)] pt-2 text-xs">
+                      <span className="tabular-nums font-semibold text-[var(--ink-primary)]">
+                        Net:{" "}
                         {formatMinorUnits(remittance.netPayoutMinor, currency)}
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <Badge
-                          tone={
-                            remittance.status === "PAID"
-                              ? "active"
-                              : remittance.status === "APPROVED"
-                                ? "immediate"
-                                : remittance.status === "VOIDED"
-                                  ? "overdue"
-                                  : "watch"
-                          }
-                        >
-                          {remittance.status}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-2.5 text-right">
-                        <div className="flex items-center justify-end gap-3">
-                          <a
-                            href={`/api/remittances/${remittance.id}/pdf`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-xs font-medium text-[var(--accent-chambers)] hover:underline"
-                          >
-                            PDF
-                          </a>
+                      </span>
+                      <a
+                        href={`/api/remittances/${remittance.id}/pdf`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-[var(--accent-chambers)]"
+                      >
+                        <FilePdf size={14} weight="regular" />
+                        Statement PDF
+                      </a>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs font-medium text-[var(--ink-secondary)]">
+                    <th className="px-4 py-3">Statement #</th>
+                    <th className="px-4 py-3">Client</th>
+                    <th className="px-4 py-3 text-right">Gross</th>
+                    <th className="px-4 py-3 text-right">Deductions</th>
+                    <th className="px-4 py-3 text-right">Net payout</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-hairline)]">
+                  {statementRows.map(({ remittance, clientName }) => {
+                    const currency = remittance.currency.trim();
+                    return (
+                      <tr
+                        key={remittance.id}
+                        className="transition-colors hover:bg-[var(--surface-canvas)]/70"
+                      >
+                        <td className="px-4 py-3.5 font-mono text-xs font-semibold text-[var(--accent-chambers)]">
                           <Link
                             href={`/remittances/${remittance.id}`}
-                            className="text-xs text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                            className="hover:underline"
                           >
-                            Open
+                            {remittance.statementNumber}
                           </Link>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        </td>
+                        <td className="px-4 py-3.5 text-[var(--ink-primary)]">
+                          {clientName}
+                        </td>
+                        <td className="px-4 py-3.5 text-right tabular-nums">
+                          {formatMinorUnits(
+                            remittance.grossCollectedMinor,
+                            currency,
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5 text-right tabular-nums text-[var(--status-overdue-fg)]">
+                          -
+                          {formatMinorUnits(
+                            remittance.totalDeductionsMinor,
+                            currency,
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5 text-right tabular-nums font-semibold">
+                          {formatMinorUnits(remittance.netPayoutMinor, currency)}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <Badge
+                            tone={
+                              remittance.status === "PAID"
+                                ? "active"
+                                : remittance.status === "APPROVED"
+                                  ? "immediate"
+                                  : remittance.status === "VOIDED"
+                                    ? "overdue"
+                                    : "watch"
+                            }
+                            dot
+                          >
+                            {remittance.status}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3.5 text-right">
+                          <div className="flex items-center justify-end gap-3">
+                            <a
+                              href={`/api/remittances/${remittance.id}/pdf`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-chambers)] hover:underline"
+                            >
+                              <FilePdf size={14} weight="regular" />
+                              PDF
+                            </a>
+                            <Link
+                              href={`/remittances/${remittance.id}`}
+                              className="text-xs text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                            >
+                              Open
+                            </Link>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
-    </div>
+    </PageReveal>
   );
 }

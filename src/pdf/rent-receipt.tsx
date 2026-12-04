@@ -24,7 +24,7 @@ const styles = StyleSheet.create({
   },
   receiptBadge: {
     borderWidth: 1,
-    borderColor: "#1B365D",
+    borderColor: "#113A2F",
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 3,
@@ -32,7 +32,7 @@ const styles = StyleSheet.create({
   receiptNo: {
     fontSize: 10,
     fontWeight: 700,
-    color: "#1B365D",
+    color: "#113A2F",
   },
   table: {
     borderWidth: 0.75,
@@ -77,7 +77,7 @@ const styles = StyleSheet.create({
   amountFigure: {
     fontSize: 18,
     fontWeight: 700,
-    color: "#1B365D",
+    color: "#113A2F",
   },
   amountWords: {
     fontSize: 9,
