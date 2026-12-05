@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FieldLabel, Input, Select, Textarea } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
+import { useSubmitLock } from "@/lib/use-submit-lock";
 import { updateChamberSettingsAction } from "./actions";
 
 export function ChamberSettingsForm({
@@ -30,30 +31,43 @@ export function ChamberSettingsForm({
 }) {
   const { toast } = useToast();
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const { isBusy, acquire, release } = useSubmitLock();
 
-  async function handleSubmit(formData: FormData) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (readOnly || !acquire()) return;
     setError(null);
-    setSaving(true);
-    const res = await updateChamberSettingsAction(formData);
-    setSaving(false);
 
-    if (!res.ok) {
-      setError(res.error);
-      return;
+    const formData = new FormData(e.currentTarget);
+
+    try {
+      const res = await updateChamberSettingsAction(formData);
+
+      if (!res.ok) {
+        setError(res.error);
+        release();
+        return;
+      }
+
+      toast({
+        title: "Chamber settings saved",
+        description:
+          "Updated letterhead, trust bank, and default fee rules are now live.",
+      });
+      release();
+    } catch {
+      setError("Network error while saving settings. Please try again.");
+      release();
     }
-
-    toast({
-      title: "Chamber settings saved",
-      description:
-        "Updated letterhead, trust bank, and default fee rules are now live.",
-    });
   }
 
+  const disabled = readOnly || isBusy;
+
   return (
-    <form action={handleSubmit} className="space-y-6">
+    <form onSubmit={handleSubmit} className="space-y-6">
+      <div className={`space-y-6 transition-opacity ${isBusy ? "opacity-75" : ""}`}>
       {/* Group 1: Chamber Identity */}
-      <fieldset className="space-y-4">
+      <fieldset disabled={disabled} className="space-y-4">
         <legend className="text-sm font-semibold text-[var(--ink-primary)]">
           Chamber identity
         </legend>
@@ -118,7 +132,10 @@ export function ChamberSettingsForm({
       </fieldset>
 
       {/* Group 2: Fiduciary Defaults */}
-      <fieldset className="space-y-4 border-t border-[var(--border-hairline)] pt-5">
+      <fieldset
+        disabled={disabled}
+        className="space-y-4 border-t border-[var(--border-hairline)] pt-5"
+      >
         <legend className="text-sm font-semibold text-[var(--ink-primary)]">
           Fiduciary defaults
         </legend>
@@ -157,7 +174,10 @@ export function ChamberSettingsForm({
       </fieldset>
 
       {/* Group 3: Client Trust Bank */}
-      <fieldset className="space-y-4 border-t border-[var(--border-hairline)] pt-5">
+      <fieldset
+        disabled={disabled}
+        className="space-y-4 border-t border-[var(--border-hairline)] pt-5"
+      >
         <legend className="text-sm font-semibold text-[var(--ink-primary)]">
           Client trust bank account
         </legend>
@@ -196,7 +216,10 @@ export function ChamberSettingsForm({
       </fieldset>
 
       {/* Group 4: PDF Letterhead Branding */}
-      <fieldset className="space-y-4 border-t border-[var(--border-hairline)] pt-5">
+      <fieldset
+        disabled={disabled}
+        className="space-y-4 border-t border-[var(--border-hairline)] pt-5"
+      >
         <legend className="text-sm font-semibold text-[var(--ink-primary)]">
           PDF letterhead branding
         </legend>
@@ -224,6 +247,7 @@ export function ChamberSettingsForm({
           />
         </div>
       </fieldset>
+      </div>
 
       <AnimatePresence>
         {error ? (
@@ -241,8 +265,8 @@ export function ChamberSettingsForm({
 
       {!readOnly ? (
         <div className="flex justify-end border-t border-[var(--border-hairline)] pt-4">
-          <Button type="submit" loading={saving}>
-            {saving ? "Saving..." : "Save chamber settings"}
+          <Button type="submit" loading={isBusy}>
+            {isBusy ? "Saving..." : "Save chamber settings"}
           </Button>
         </div>
       ) : null}

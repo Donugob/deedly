@@ -8,11 +8,12 @@ import {
 } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FieldLabel, Select } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import type { UploadAuthParams } from "@/lib/storage";
+import { useSubmitLock } from "@/lib/use-submit-lock";
 import { confirmDocumentUploadAction } from "./actions";
 
 const CATEGORY_OPTIONS = [
@@ -58,7 +59,7 @@ export function VaultUploader({
 }) {
   const router = useRouter();
   const { toast } = useToast();
-  const [isPending, startTransition] = useTransition();
+  const { isBusy: isPending, acquire, release } = useSubmitLock();
   const [propertyId, setPropertyId] = useState(defaultPropertyId ?? "");
   const [category, setCategory] = useState<
     (typeof CATEGORY_OPTIONS)[number]["value"]
@@ -82,7 +83,7 @@ export function VaultUploader({
     setFile(candidate);
   }
 
-  function handleUpload(e: React.FormEvent) {
+  async function handleUpload(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setStatusMsg(null);
@@ -97,79 +98,81 @@ export function VaultUploader({
       return;
     }
 
-    startTransition(async () => {
-      try {
-        setStatusMsg("Authorizing private upload...");
-        const authRes = await fetch("/api/vault/auth-params", {
-          method: "POST",
-        });
-        if (!authRes.ok) {
-          const body = (await authRes.json().catch(() => ({}))) as {
-            error?: string;
-          };
-          throw new Error(body.error || "Unable to authorize vault upload.");
-        }
-        const auth = (await authRes.json()) as UploadAuthParams;
+    if (!acquire()) return;
 
-        const checksum = await computeSha256Hex(file);
-
-        setStatusMsg("Uploading directly to private vault...");
-        const uploadForm = new FormData();
-        uploadForm.append("file", file);
-        uploadForm.append("fileName", file.name);
-        uploadForm.append("publicKey", auth.publicKey);
-        uploadForm.append("signature", auth.signature);
-        uploadForm.append("expire", String(auth.expire));
-        uploadForm.append("token", auth.token);
-        uploadForm.append("folder", auth.folder);
-        uploadForm.append("isPrivateFile", "true");
-        uploadForm.append("useUniqueFileName", "true");
-
-        const ikRes = await fetch(auth.uploadUrl, {
-          method: "POST",
-          body: uploadForm,
-        });
-        if (!ikRes.ok) {
-          const text = await ikRes.text();
-          throw new Error(`Private upload failed: ${text.slice(0, 160)}`);
-        }
-        const uploaded = (await ikRes.json()) as {
-          fileId: string;
-          filePath: string;
-          name: string;
-          size: number;
+    try {
+      setStatusMsg("Authorizing private upload...");
+      const authRes = await fetch("/api/vault/auth-params", {
+        method: "POST",
+      });
+      if (!authRes.ok) {
+        const body = (await authRes.json().catch(() => ({}))) as {
+          error?: string;
         };
-
-        setStatusMsg("Recording vault metadata & audit trail...");
-        const confirm = await confirmDocumentUploadAction({
-          documentCategory: category,
-          fileName: file.name,
-          storageKey: uploaded.filePath,
-          storageFileId: uploaded.fileId,
-          sha256Checksum: checksum,
-          mimeType: file.type,
-          fileSizeBytes: uploaded.size || file.size,
-          propertyId: targetPropertyId || null,
-          tenancyId: defaultTenancyId || null,
-        });
-
-        if (!confirm.ok) {
-          throw new Error(confirm.error);
-        }
-
-        const uploadedName = file.name;
-        setFile(null);
-        setStatusMsg(null);
-        toast({
-          title: "Document vaulted privately",
-          description: `${uploadedName} is encrypted and protected with 90-second signed access.`,
-        });
-        router.refresh();
-      } catch (err) {
-        setStatusMsg(null);
-        setError(err instanceof Error ? err.message : "Upload failed.");
+        throw new Error(body.error || "Unable to authorize vault upload.");
       }
-    });
+      const auth = (await authRes.json()) as UploadAuthParams;
+
+      const checksum = await computeSha256Hex(file);
+
+      setStatusMsg("Uploading directly to private vault...");
+      const uploadForm = new FormData();
+      uploadForm.append("file", file);
+      uploadForm.append("fileName", file.name);
+      uploadForm.append("publicKey", auth.publicKey);
+      uploadForm.append("signature", auth.signature);
+      uploadForm.append("expire", String(auth.expire));
+      uploadForm.append("token", auth.token);
+      uploadForm.append("folder", auth.folder);
+      uploadForm.append("isPrivateFile", "true");
+      uploadForm.append("useUniqueFileName", "true");
+
+      const ikRes = await fetch(auth.uploadUrl, {
+        method: "POST",
+        body: uploadForm,
+      });
+      if (!ikRes.ok) {
+        const text = await ikRes.text();
+        throw new Error(`Private upload failed: ${text.slice(0, 160)}`);
+      }
+      const uploaded = (await ikRes.json()) as {
+        fileId: string;
+        filePath: string;
+        name: string;
+        size: number;
+      };
+
+      setStatusMsg("Recording vault metadata & audit trail...");
+      const confirm = await confirmDocumentUploadAction({
+        documentCategory: category,
+        fileName: file.name,
+        storageKey: uploaded.filePath,
+        storageFileId: uploaded.fileId,
+        sha256Checksum: checksum,
+        mimeType: file.type,
+        fileSizeBytes: uploaded.size || file.size,
+        propertyId: targetPropertyId || null,
+        tenancyId: defaultTenancyId || null,
+      });
+
+      if (!confirm.ok) {
+        throw new Error(confirm.error);
+      }
+
+      const uploadedName = file.name;
+      setFile(null);
+      setStatusMsg(null);
+      toast({
+        title: "Document vaulted privately",
+        description: `${uploadedName} is encrypted and protected with 90-second signed access.`,
+      });
+      release();
+      router.refresh();
+    } catch (err) {
+      setStatusMsg(null);
+      setError(err instanceof Error ? err.message : "Upload failed.");
+      release();
+    }
   }
 
   return (
@@ -188,6 +191,10 @@ export function VaultUploader({
         ) : null}
       </AnimatePresence>
 
+      <fieldset
+        disabled={isPending}
+        className={`space-y-4 transition-opacity ${isPending ? "opacity-75" : ""}`}
+      >
       <div className="grid gap-4 sm:grid-cols-2">
         {!defaultPropertyId && properties ? (
           <div>
@@ -290,6 +297,7 @@ export function VaultUploader({
           className="sr-only"
         />
       </label>
+      </fieldset>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">

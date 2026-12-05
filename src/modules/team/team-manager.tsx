@@ -3,13 +3,14 @@
 import { UserPlus, WarningCircle } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldLabel, Input, Select } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/ui/motion";
 import { useToast } from "@/components/ui/toast";
 import { CHAMBER_ROLES, type ChamberRole } from "@/lib/rbac";
+import { useSubmitLock } from "@/lib/use-submit-lock";
 import {
   addMemberAction,
   toggleMemberActiveAction,
@@ -38,17 +39,21 @@ export function TeamManager({
   const router = useRouter();
   const { toast } = useToast();
   const formRef = useRef<HTMLFormElement>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isBusy: isPending, acquire, release } = useSubmitLock();
   const [error, setError] = useState<string | null>(null);
   const [deactivatingTarget, setDeactivatingTarget] =
     useState<TeamMemberRow | null>(null);
 
-  function handleAdd(formData: FormData) {
+  async function handleAdd(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!acquire()) return;
     setError(null);
-    startTransition(async () => {
+    const formData = new FormData(e.currentTarget);
+    try {
       const res = await addMemberAction(formData);
       if (!res.ok) {
         setError(res.error);
+        release();
         return;
       }
       const name = String(formData.get("fullName") || "Team member");
@@ -57,29 +62,40 @@ export function TeamManager({
         title: `${name} added to chamber`,
         description: "Role assigned and welcome instructions dispatched.",
       });
+      release();
       router.refresh();
-    });
+    } catch {
+      setError("Network error while adding member. Please try again.");
+      release();
+    }
   }
 
-  function handleRoleChange(membershipId: string, newRole: ChamberRole) {
+  async function handleRoleChange(membershipId: string, newRole: ChamberRole) {
+    if (!acquire()) return;
     setError(null);
-    startTransition(async () => {
+    try {
       const res = await updateMemberRoleAction(membershipId, newRole);
       if (!res.ok) {
         setError(res.error);
+        release();
         return;
       }
       toast({
         title: "Role updated",
         description: `Permission profile changed to ${newRole.charAt(0) + newRole.slice(1).toLowerCase()}.`,
       });
+      release();
       router.refresh();
-    });
+    } catch {
+      setError("Network error while updating role. Please try again.");
+      release();
+    }
   }
 
-  function handleToggleActive(member: TeamMemberRow, nextActive: boolean) {
+  async function handleToggleActive(member: TeamMemberRow, nextActive: boolean) {
+    if (!acquire()) return;
     setError(null);
-    startTransition(async () => {
+    try {
       const res = await toggleMemberActiveAction(
         member.membershipId,
         nextActive,
@@ -87,6 +103,7 @@ export function TeamManager({
       if (!res.ok) {
         setError(res.error);
         setDeactivatingTarget(null);
+        release();
         return;
       }
       setDeactivatingTarget(null);
@@ -97,8 +114,12 @@ export function TeamManager({
           : `${member.fullName}'s chamber access has been revoked.`,
         tone: nextActive ? "success" : "info",
       });
+      release();
       router.refresh();
-    });
+    } catch {
+      setError("Network error while updating member status. Please try again.");
+      release();
+    }
   }
 
   return (
@@ -127,11 +148,11 @@ export function TeamManager({
             />
             Add chamber member
           </h2>
-          <form
-            ref={formRef}
-            action={handleAdd}
-            className="grid gap-4 sm:grid-cols-4"
-          >
+          <form ref={formRef} onSubmit={handleAdd}>
+            <fieldset
+              disabled={isPending}
+              className={`grid gap-4 transition-opacity sm:grid-cols-4 ${isPending ? "opacity-75" : ""}`}
+            >
             <div>
               <FieldLabel htmlFor="tm-name" required>
                 Full name
@@ -176,6 +197,7 @@ export function TeamManager({
                 {isPending ? "Adding..." : "Add member"}
               </Button>
             </div>
+            </fieldset>
           </form>
         </section>
       ) : null}

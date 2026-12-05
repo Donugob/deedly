@@ -117,7 +117,7 @@ export async function createChamberAction(
     maxAge: 60 * 60 * 24 * 30,
   });
 
-  redirect("/");
+  redirect("/dashboard");
 }
 
 export async function updateChamberSettingsAction(
@@ -188,6 +188,6 @@ export async function updateChamberSettingsAction(
   });
 
   revalidatePath("/settings");
-  revalidatePath("/");
+  revalidatePath("/dashboard");
   return { ok: true };
 }

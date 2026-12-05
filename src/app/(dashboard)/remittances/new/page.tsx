@@ -1,6 +1,9 @@
+import { ArrowLeft, Bank } from "@phosphor-icons/react/dist/ssr";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import Link from "next/link";
+import { PendingLinkIndicator } from "@/components/layout/nav-feedback";
 import { EmptyState } from "@/components/ui/empty-state";
+import { PageReveal } from "@/components/ui/motion";
 import { withChamberContext } from "@/db";
 import { clients } from "@/db/schema";
 import { assertPermission } from "@/lib/rbac";
@@ -48,15 +51,17 @@ export default async function NewRemittancePage({
     : [];
 
   return (
-    <div className="space-y-6">
-      <div className="border-b border-[var(--border-hairline)] pb-4">
+    <PageReveal className="space-y-6">
+      <div className="border-b border-[var(--border-hairline)] pb-5">
         <Link
           href="/remittances"
-          className="text-xs text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:text-[var(--ink-primary)]"
         >
+          <ArrowLeft size={13} weight="regular" />
           Client remittances
+          <PendingLinkIndicator />
         </Link>
-        <h1 className="mt-1 text-xl font-semibold tracking-tight text-[var(--ink-primary)]">
+        <h1 className="mt-2 font-display text-2xl font-semibold tracking-[-0.015em] text-[var(--ink-primary)] sm:text-[28px]">
           Prepare client remittance statement
         </h1>
         <p className="mt-1 text-sm text-[var(--ink-secondary)]">
@@ -67,6 +72,7 @@ export default async function NewRemittancePage({
 
       {clientList.length === 0 ? (
         <EmptyState
+          icon={<Bank size={22} weight="regular" />}
           title="No clients available"
           description="Add a landlord client and log rent payments before preparing a remittance."
           actionLabel="Add client"
@@ -82,13 +88,14 @@ export default async function NewRemittancePage({
                 <Link
                   key={c.id}
                   href={`/remittances/new?clientId=${c.id}&currency=${c.preferredCurrency.trim()}`}
-                  className={`rounded-md px-3 py-1.5 text-xs font-medium ${
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                     active
                       ? "bg-[var(--accent-chambers)] text-white"
-                      : "border border-[var(--border-hairline)] bg-[var(--surface-ledger)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                      : "border border-[var(--border-hairline)] bg-[var(--surface-ledger)] text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
                   }`}
                 >
                   {c.fullName}
+                  <PendingLinkIndicator />
                 </Link>
               );
             })}
@@ -96,6 +103,7 @@ export default async function NewRemittancePage({
 
           {selectedClient && unsettled.length === 0 ? (
             <EmptyState
+              icon={<Bank size={22} weight="regular" />}
               title={`No unsettled ${currency} trust entries for ${selectedClient.fullName}`}
               description="Rent collections, management fees, and property expenses in the LANDLORD_TRUST bucket that have not yet been remitted will appear here."
             />
@@ -121,6 +129,6 @@ export default async function NewRemittancePage({
           ) : null}
         </>
       )}
-    </div>
+    </PageReveal>
   );
 }

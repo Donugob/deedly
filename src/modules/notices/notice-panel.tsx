@@ -12,13 +12,14 @@ import {
 } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldLabel, Input, Select } from "@/components/ui/input";
 import { ConfirmDialog, FIDUCIARY_EASE } from "@/components/ui/motion";
 import { useToast } from "@/components/ui/toast";
 import type { NoticeWindowCalculation } from "@/lib/statutory-notices";
+import { useSubmitLock } from "@/lib/use-submit-lock";
 import {
   draftNoticeAction,
   markNoticeServedAction,
@@ -92,7 +93,7 @@ export function NoticePanel({
 }) {
   const router = useRouter();
   const { toast } = useToast();
-  const [isPending, startTransition] = useTransition();
+  const { isBusy: isPending, acquire, release } = useSubmitLock();
   const [error, setError] = useState<string | null>(null);
   const [showDraftForm, setShowDraftForm] = useState(false);
   const [servingNoticeId, setServingNoticeId] = useState<string | null>(null);
@@ -107,12 +108,16 @@ export function NoticePanel({
     return calculation.recommendedExpiryDate ?? "";
   }
 
-  function handleDraft(formData: FormData) {
+  async function handleDraft(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!acquire()) return;
     setError(null);
-    startTransition(async () => {
+    const formData = new FormData(e.currentTarget);
+    try {
       const res = await draftNoticeAction(formData);
       if (!res.ok) {
         setError(res.error);
+        release();
         return;
       }
       setShowDraftForm(false);
@@ -121,13 +126,18 @@ export function NoticePanel({
         description:
           "Download the draft PDF or verify as Counsel before service.",
       });
+      release();
       router.refresh();
-    });
+    } catch {
+      setError("Network error while creating notice draft. Please try again.");
+      release();
+    }
   }
 
-  function handleVerify(noticeId: string, expiresDate: string | null) {
+  async function handleVerify(noticeId: string, expiresDate: string | null) {
+    if (!acquire()) return;
     setError(null);
-    startTransition(async () => {
+    try {
       const res = await verifyNoticeAction(
         noticeId,
         tenancyId,
@@ -135,22 +145,31 @@ export function NoticePanel({
       );
       if (!res.ok) {
         setError(res.error);
+        release();
         return;
       }
       toast({
         title: "Verified by Counsel",
         description: "The notice is now cleared for formal service.",
       });
+      release();
       router.refresh();
-    });
+    } catch {
+      setError("Network error while verifying notice. Please try again.");
+      release();
+    }
   }
 
-  function handleServe(formData: FormData) {
+  async function handleServe(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!acquire()) return;
     setError(null);
-    startTransition(async () => {
+    const formData = new FormData(e.currentTarget);
+    try {
       const res = await markNoticeServedAction(formData);
       if (!res.ok) {
         setError(res.error);
+        release();
         return;
       }
       setServingNoticeId(null);
@@ -158,19 +177,24 @@ export function NoticePanel({
         title: "Notice service recorded",
         description: "Tenancy status updated to NOTICE_SERVED.",
       });
+      release();
       router.refresh();
-    });
+    } catch {
+      setError("Network error while recording service. Please try again.");
+      release();
+    }
   }
 
-  function handleWaive() {
+  async function handleWaive() {
     if (!waivingNoticeId) return;
     if (!waiveReason.trim()) {
       setError("A written reason is required to waive a statutory notice.");
       return;
     }
+    if (!acquire()) return;
     setError(null);
     const targetId = waivingNoticeId;
-    startTransition(async () => {
+    try {
       const res = await waiveNoticeAction(
         targetId,
         tenancyId,
@@ -179,6 +203,7 @@ export function NoticePanel({
       );
       if (!res.ok) {
         setError(res.error);
+        release();
         return;
       }
       setWaivingNoticeId(null);
@@ -188,8 +213,12 @@ export function NoticePanel({
         description: "Waiver reason logged permanently on the audit trail.",
         tone: "info",
       });
+      release();
       router.refresh();
-    });
+    } catch {
+      setError("Network error while waiving notice. Please try again.");
+      release();
+    }
   }
 
   return (
@@ -299,7 +328,11 @@ export function NoticePanel({
             transition={{ duration: 0.2, ease: FIDUCIARY_EASE }}
             className="overflow-hidden border-b border-[var(--border-hairline)] bg-[var(--surface-canvas)]"
           >
-            <form action={handleDraft} className="space-y-4 p-5">
+            <form onSubmit={handleDraft} className="space-y-4 p-5">
+              <fieldset
+                disabled={isPending}
+                className={`space-y-4 transition-opacity ${isPending ? "opacity-75" : ""}`}
+              >
               <input type="hidden" name="tenancyId" value={tenancyId} />
               <div className="grid gap-4 sm:grid-cols-3">
                 <div>
@@ -359,6 +392,7 @@ export function NoticePanel({
                   placeholder="Special lease clauses, arrears demand reference, or service instructions"
                 />
               </div>
+              </fieldset>
               <div className="flex items-center justify-end gap-2">
                 <Button
                   type="button"
@@ -538,9 +572,13 @@ export function NoticePanel({
                       className="overflow-hidden"
                     >
                       <form
-                        action={handleServe}
-                        className="grid gap-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-4 sm:grid-cols-4"
+                        onSubmit={handleServe}
+                        className="space-y-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] p-4"
                       >
+                        <fieldset
+                          disabled={isPending}
+                          className={`grid gap-3 transition-opacity sm:grid-cols-4 ${isPending ? "opacity-75" : ""}`}
+                        >
                         <input
                           type="hidden"
                           name="noticeId"
@@ -608,11 +646,13 @@ export function NoticePanel({
                             defaultValue={defaultServerName}
                           />
                         </div>
-                        <div className="flex justify-end gap-2 sm:col-span-4">
+                        </fieldset>
+                        <div className="flex justify-end gap-2">
                           <Button
                             type="button"
                             variant="secondary"
                             size="sm"
+                            disabled={isPending}
                             onClick={() => setServingNoticeId(null)}
                           >
                             Cancel

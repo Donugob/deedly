@@ -266,23 +266,31 @@ export default async function TenancyDetailPage({
 
       {/* Log Rent Payment Panel */}
       {canLogPayment && openCycle ? (
-        <section className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-ledger)] p-5">
-          <div className="mb-4 border-b border-[var(--border-hairline)] pb-3">
-            <h2 className="text-sm font-semibold text-[var(--ink-primary)]">
-              Log rent payment (Cycle #{openCycle.cycleNumber})
-            </h2>
-            <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
-              Period {openCycle.periodStart} to {openCycle.periodEnd} — Remaining due:{" "}
-              <span className="tabular-nums font-medium text-[var(--ink-primary)]">
-                {formatMinorUnits(
-                  remainingDueMinor > 0n ? remainingDueMinor : 0n,
-                  openCycle.currency,
-                )}
-              </span>
-            </p>
+        <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-ledger)] p-5 shadow-[var(--shadow-card)]">
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-semibold text-[var(--ink-primary)]">
+                  Log rent payment (Cycle #{openCycle.cycleNumber})
+                </h2>
+                {data.entries.length === 0 ? (
+                  <Badge tone="brass">Next step: Record Cycle #1 rent</Badge>
+                ) : null}
+              </div>
+              <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
+                Period {openCycle.periodStart} to {openCycle.periodEnd} — Remaining due:{" "}
+                <span className="tabular-nums font-semibold text-[var(--ink-primary)]">
+                  {formatMinorUnits(
+                    remainingDueMinor > 0n ? remainingDueMinor : 0n,
+                    openCycle.currency,
+                  )}
+                </span>
+              </p>
+            </div>
           </div>
           <LogPaymentForm
             tenancyId={tenancy.id}
+            clientId={client.id}
             openCycleId={openCycle.id}
             defaultAmountMajor={defaultAmountMajor}
             currency={tenancy.currency}

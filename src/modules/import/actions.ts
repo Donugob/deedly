@@ -276,7 +276,7 @@ export async function commitPortfolioCsvAction(
       };
     });
 
-    revalidatePath("/");
+    revalidatePath("/dashboard");
     revalidatePath("/clients");
     revalidatePath("/properties");
     revalidatePath("/tenancies");

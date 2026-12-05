@@ -9,11 +9,12 @@ import {
 } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FieldLabel, Input } from "@/components/ui/input";
 import { ConfirmDialog, FIDUCIARY_EASE } from "@/components/ui/motion";
 import { useToast } from "@/components/ui/toast";
+import { useSubmitLock } from "@/lib/use-submit-lock";
 import {
   approveRemittanceAction,
   markRemittancePaidAction,
@@ -35,7 +36,7 @@ export function RemittanceControls({
 }) {
   const router = useRouter();
   const { toast } = useToast();
-  const [isPending, startTransition] = useTransition();
+  const { isBusy: isPending, acquire, release } = useSubmitLock();
   const [error, setError] = useState<string | null>(null);
   const [showPayForm, setShowPayForm] = useState(false);
   const [bankReference, setBankReference] = useState("");
@@ -43,29 +44,36 @@ export function RemittanceControls({
   const [voidDialogOpen, setVoidDialogOpen] = useState(false);
   const [voidReason, setVoidReason] = useState("");
 
-  function handleApprove() {
+  async function handleApprove() {
+    if (!acquire()) return;
     setError(null);
-    startTransition(async () => {
+    try {
       const res = await approveRemittanceAction(remittanceId);
       if (!res.ok) {
         setError(res.error);
+        release();
         return;
       }
       toast({
         title: "Remittance statement approved",
         description: "Ready to record bank transfer payout to the landlord.",
       });
+      release();
       router.refresh();
-    });
+    } catch {
+      setError("Network error while approving remittance. Please try again.");
+      release();
+    }
   }
 
-  function handlePay() {
+  async function handlePay() {
     if (!bankReference.trim()) {
       setError("Bank transfer reference is required.");
       return;
     }
+    if (!acquire()) return;
     setError(null);
-    startTransition(async () => {
+    try {
       const res = await markRemittancePaidAction({
         remittanceId,
         bankReference: bankReference.trim(),
@@ -73,6 +81,7 @@ export function RemittanceControls({
       });
       if (!res.ok) {
         setError(res.error);
+        release();
         return;
       }
       setShowPayForm(false);
@@ -82,23 +91,29 @@ export function RemittanceControls({
         description:
           "CLIENT_REMITTANCE debit posted and client trust balance reconciled.",
       });
+      release();
       router.refresh();
-    });
+    } catch {
+      setError("Network error while posting payout. Please try again.");
+      release();
+    }
   }
 
-  function handleVoid() {
+  async function handleVoid() {
     if (!voidReason.trim()) {
       setError("A written reason is required to void this remittance.");
       return;
     }
+    if (!acquire()) return;
     setError(null);
-    startTransition(async () => {
+    try {
       const res = await voidRemittanceAction({
         remittanceId,
         voidReason: voidReason.trim(),
       });
       if (!res.ok) {
         setError(res.error);
+        release();
         return;
       }
       setVoidDialogOpen(false);
@@ -111,8 +126,12 @@ export function RemittanceControls({
             : "Allocated ledger entries are available for a new remittance batch.",
         tone: "info",
       });
+      release();
       router.refresh();
-    });
+    } catch {
+      setError("Network error while voiding remittance. Please try again.");
+      release();
+    }
   }
 
   const canVoidThis =

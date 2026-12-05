@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { FieldLabel, Input, Select, Textarea } from "@/components/ui/input";
 import { CollapsibleSection } from "@/components/ui/motion";
 import { useToast } from "@/components/ui/toast";
+import { useSubmitLock } from "@/lib/use-submit-lock";
 import { createClientAction, updateClientAction } from "./actions";
 
 interface ClientFormProps {
@@ -33,7 +34,8 @@ export function ClientForm({ defaultCurrency, initial }: ClientFormProps) {
   const router = useRouter();
   const { toast } = useToast();
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const { isBusy, isRedirecting, acquire, markRedirecting, release } =
+    useSubmitLock();
 
   const hasBankDetails = Boolean(
     initial?.bankName || initial?.accountNumber || initial?.accountName,
@@ -42,35 +44,50 @@ export function ClientForm({ defaultCurrency, initial }: ClientFormProps) {
     initial?.residentialAddress || initial?.notes || initial?.secondaryPhone,
   );
 
-  async function handleSubmit(formData: FormData) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!acquire()) return;
     setError(null);
-    setSaving(true);
-    const res = initial
-      ? await updateClientAction(initial.id, formData)
-      : await createClientAction(formData);
-    setSaving(false);
 
-    if (!res.ok) {
-      setError(res.error);
-      return;
-    }
+    const formData = new FormData(e.currentTarget);
 
-    toast({
-      title: initial ? "Client profile updated" : "Client added",
-      description: initial
-        ? "Changes have been saved to the chamber ledger."
-        : "You can now register properties for this landlord.",
-    });
+    try {
+      const res = initial
+        ? await updateClientAction(initial.id, formData)
+        : await createClientAction(formData);
 
-    if (!initial && res.data?.id) {
-      router.push(`/clients/${res.data.id}`);
-    } else {
-      router.refresh();
+      if (!res.ok) {
+        setError(res.error);
+        release();
+        return;
+      }
+
+      toast({
+        title: initial ? "Client profile updated" : "Client added",
+        description: initial
+          ? "Changes have been saved to the chamber ledger."
+          : "You can now register properties for this landlord.",
+      });
+
+      if (!initial && res.data?.id) {
+        markRedirecting();
+        router.push(`/clients/${res.data.id}`);
+      } else {
+        release();
+        router.refresh();
+      }
+    } catch {
+      setError("Network error while saving client. Please try again.");
+      release();
     }
   }
 
   return (
-    <form action={handleSubmit} className="space-y-5">
+    <form onSubmit={handleSubmit} className="space-y-5">
+      <fieldset
+        disabled={isBusy}
+        className={`space-y-5 transition-opacity ${isBusy ? "opacity-75" : ""}`}
+      >
       {/* Core Essentials */}
       <div className="space-y-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -248,6 +265,7 @@ export function ClientForm({ defaultCurrency, initial }: ClientFormProps) {
           </div>
         </div>
       </CollapsibleSection>
+      </fieldset>
 
       <AnimatePresence>
         {error ? (
@@ -267,12 +285,19 @@ export function ClientForm({ defaultCurrency, initial }: ClientFormProps) {
         <Button
           type="button"
           variant="secondary"
+          disabled={isBusy}
           onClick={() => router.back()}
         >
           Cancel
         </Button>
-        <Button type="submit" loading={saving}>
-          {saving ? "Saving..." : initial ? "Save changes" : "Add client"}
+        <Button type="submit" loading={isBusy}>
+          {isRedirecting
+            ? "Opening client file..."
+            : isBusy
+              ? "Saving..."
+              : initial
+                ? "Save changes"
+                : "Add client"}
         </Button>
       </div>
     </form>

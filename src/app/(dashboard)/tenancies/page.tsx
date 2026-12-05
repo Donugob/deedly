@@ -1,6 +1,7 @@
 import { Key, Plus } from "@phosphor-icons/react/dist/ssr";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import Link from "next/link";
+import { ActionLink } from "@/components/layout/nav-feedback";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageReveal } from "@/components/ui/motion";
@@ -111,13 +112,10 @@ export default async function TenanciesPage() {
           </p>
         </div>
         {canWrite ? (
-          <Link
-            href="/tenancies/new"
-            className="inline-flex h-9.5 items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-chambers)] px-4 text-sm font-medium text-white shadow-[0_1px_2px_rgba(14,27,23,0.18)] transition-all hover:bg-[var(--accent-chambers-hover)] active:scale-[0.985]"
-          >
+          <ActionLink href="/tenancies/new" variant="primary" size="md">
             <Plus size={15} weight="bold" />
             Assign tenant
-          </Link>
+          </ActionLink>
         ) : null}
       </div>
 

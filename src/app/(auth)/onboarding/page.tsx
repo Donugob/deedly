@@ -14,6 +14,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FieldLabel, Input, Select, Textarea } from "@/components/ui/input";
 import { WizardStepTransition } from "@/components/ui/motion";
+import { useSubmitLock } from "@/lib/use-submit-lock";
 import { createChamberAction } from "@/modules/chambers/actions";
 
 const STEPS = [
@@ -42,7 +43,8 @@ export default function OnboardingPage() {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [direction, setDirection] = useState<1 | -1>(1);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const { isBusy, isRedirecting, acquire, markRedirecting, release } =
+    useSubmitLock();
 
   const [values, setValues] = useState<OnboardingValues>({
     name: "",
@@ -123,8 +125,8 @@ export default function OnboardingPage() {
       return;
     }
 
+    if (!acquire()) return;
     setError(null);
-    setLoading(true);
 
     const formData = new FormData();
     formData.set("name", values.name.trim());
@@ -147,11 +149,14 @@ export default function OnboardingPage() {
       const res = await createChamberAction(formData);
       if (res && !res.ok) {
         setError(res.error);
-        setLoading(false);
+        release();
+      } else {
+        markRedirecting();
       }
     } catch (err) {
       const digest = (err as { digest?: string })?.digest;
       if (typeof digest === "string" && digest.startsWith("NEXT_REDIRECT")) {
+        markRedirecting();
         throw err;
       }
       setError(
@@ -159,7 +164,7 @@ export default function OnboardingPage() {
           ? err.message
           : "Unable to create chamber workspace. Please try again.",
       );
-      setLoading(false);
+      release();
     }
   }
 
@@ -198,7 +203,7 @@ export default function OnboardingPage() {
                     onClick={() => {
                       if (item.id < step) goToStep(item.id);
                     }}
-                    disabled={item.id > step}
+                    disabled={item.id > step || isBusy}
                     className={`flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition-colors ${
                       isActive
                         ? "border-[var(--accent-chambers)] bg-[var(--accent-chambers-soft)] text-[var(--accent-chambers)]"
@@ -224,6 +229,10 @@ export default function OnboardingPage() {
       </div>
 
       <form onSubmit={handleFinalSubmit} className="space-y-4">
+        <fieldset
+          disabled={isBusy}
+          className={`transition-opacity ${isBusy ? "opacity-75" : ""}`}
+        >
         <WizardStepTransition stepKey={step} direction={direction}>
           {/* Step 1: Chamber Identity */}
           {step === 1 ? (
@@ -467,6 +476,7 @@ export default function OnboardingPage() {
             </div>
           ) : null}
         </WizardStepTransition>
+        </fieldset>
 
         <AnimatePresence>
           {error ? (
@@ -489,7 +499,7 @@ export default function OnboardingPage() {
               type="button"
               variant="secondary"
               onClick={handleBack}
-              disabled={loading}
+              disabled={isBusy}
             >
               <ArrowLeft size={15} weight="regular" />
               Back
@@ -499,13 +509,17 @@ export default function OnboardingPage() {
           )}
 
           {step < 3 ? (
-            <Button type="button" onClick={handleNext}>
+            <Button type="button" onClick={handleNext} disabled={isBusy}>
               Continue
               <ArrowRight size={15} weight="regular" />
             </Button>
           ) : (
-            <Button type="submit" loading={loading}>
-              {loading ? "Creating chamber..." : "Create chamber workspace"}
+            <Button type="submit" loading={isBusy}>
+              {isRedirecting
+                ? "Opening workspace..."
+                : isBusy
+                  ? "Creating chamber..."
+                  : "Create chamber workspace"}
             </Button>
           )}
         </div>

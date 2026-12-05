@@ -8,30 +8,38 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FieldLabel, Input, PasswordInput } from "@/components/ui/input";
 import { signIn } from "@/lib/auth-client";
+import { useSubmitLock } from "@/lib/use-submit-lock";
 
 export default function SignInPage() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const { isBusy, isRedirecting, acquire, markRedirecting, release } =
+    useSubmitLock();
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!acquire()) return;
     setError(null);
-    setLoading(true);
 
     const form = new FormData(e.currentTarget);
     const email = String(form.get("email") || "").trim();
     const password = String(form.get("password") || "");
 
-    const res = await signIn.email({ email, password });
-    if (res.error) {
-      setLoading(false);
-      setError(res.error.message || "Invalid email or password.");
-      return;
-    }
+    try {
+      const res = await signIn.email({ email, password });
+      if (res.error) {
+        setError(res.error.message || "Invalid email or password.");
+        release();
+        return;
+      }
 
-    router.push("/");
-    router.refresh();
+      markRedirecting();
+      router.push("/dashboard");
+      router.refresh();
+    } catch {
+      setError("Network error while signing in. Please try again.");
+      release();
+    }
   }
 
   return (
@@ -44,33 +52,38 @@ export default function SignInPage() {
       </p>
 
       <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-        <div>
-          <FieldLabel htmlFor="email" required>
-            Work email
-          </FieldLabel>
-          <Input
-            id="email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            required
-            autoFocus
-            placeholder="counsel@chambers.ng"
-          />
-        </div>
+        <fieldset
+          disabled={isBusy}
+          className={`space-y-4 transition-opacity ${isBusy ? "opacity-75" : ""}`}
+        >
+          <div>
+            <FieldLabel htmlFor="email" required>
+              Work email
+            </FieldLabel>
+            <Input
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              required
+              autoFocus
+              placeholder="counsel@chambers.ng"
+            />
+          </div>
 
-        <div>
-          <FieldLabel htmlFor="password" required>
-            Password
-          </FieldLabel>
-          <PasswordInput
-            id="password"
-            name="password"
-            autoComplete="current-password"
-            required
-            placeholder="Enter your password"
-          />
-        </div>
+          <div>
+            <FieldLabel htmlFor="password" required>
+              Password
+            </FieldLabel>
+            <PasswordInput
+              id="password"
+              name="password"
+              autoComplete="current-password"
+              required
+              placeholder="Enter your password"
+            />
+          </div>
+        </fieldset>
 
         <AnimatePresence>
           {error ? (
@@ -86,8 +99,12 @@ export default function SignInPage() {
           ) : null}
         </AnimatePresence>
 
-        <Button type="submit" loading={loading} size="lg" className="w-full">
-          {loading ? "Signing in..." : "Sign in"}
+        <Button type="submit" loading={isBusy} size="lg" className="w-full">
+          {isRedirecting
+            ? "Opening dashboard..."
+            : isBusy
+              ? "Signing in..."
+              : "Sign in"}
         </Button>
       </form>
 

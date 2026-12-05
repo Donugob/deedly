@@ -1,11 +1,15 @@
 "use client";
 
+import { WarningCircle } from "@phosphor-icons/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldLabel, Input } from "@/components/ui/input";
+import { useToast } from "@/components/ui/toast";
 import { formatMinorUnits } from "@/lib/money";
+import { useSubmitLock } from "@/lib/use-submit-lock";
 import { createRemittanceDraftAction } from "./actions";
 
 export interface SerializedUnsettledEntry {
@@ -34,7 +38,9 @@ export function RemittanceBuilder({
   entries: SerializedUnsettledEntry[];
 }) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const { toast } = useToast();
+  const { isBusy, isRedirecting, acquire, markRedirecting, release } =
+    useSubmitLock();
   const [selectedIds, setSelectedIds] = useState<string[]>(() =>
     entries.map((e) => e.id),
   );
@@ -68,9 +74,10 @@ export function RemittanceBuilder({
     );
   }
 
-  function handleCreate() {
+  async function handleCreate() {
+    if (!acquire()) return;
     setError(null);
-    startTransition(async () => {
+    try {
       const res = await createRemittanceDraftAction({
         clientId,
         currency,
@@ -79,22 +86,39 @@ export function RemittanceBuilder({
       });
       if (!res.ok || !res.data) {
         setError(!res.ok ? res.error : "Unable to create remittance.");
+        release();
         return;
       }
+      toast({
+        title: "Remittance statement drafted",
+        description: `Bundled ${selectedIds.length} unsettled trust entries for ${clientName}.`,
+      });
+      markRedirecting();
       router.push(`/remittances/${res.data.id}`);
       router.refresh();
-    });
+    } catch {
+      setError("Network error while drafting remittance. Please try again.");
+      release();
+    }
   }
 
   return (
     <div className="space-y-5">
-      {error ? (
-        <div className="rounded-md border border-[var(--status-overdue-border)] bg-[var(--status-overdue-bg)] px-4 py-3 text-xs font-medium text-[var(--status-overdue-fg)]">
-          {error}
-        </div>
-      ) : null}
+      <AnimatePresence>
+        {error ? (
+          <motion.div
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            className="flex items-start gap-2 rounded-lg border border-[var(--status-overdue-border)] bg-[var(--status-overdue-bg)] px-4 py-3 text-xs font-medium text-[var(--status-overdue-fg)]"
+          >
+            <WarningCircle size={15} weight="fill" className="mt-0.5 shrink-0" />
+            <span>{error}</span>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
-      <div className="grid grid-cols-1 gap-px overflow-hidden rounded-md border border-[var(--border-hairline)] bg-[var(--border-hairline)] sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--border-hairline)] sm:grid-cols-3">
         <div className="bg-[var(--surface-ledger)] p-4">
           <p className="text-xs text-[var(--ink-secondary)]">Gross rent collected</p>
           <p className="mt-1 text-lg font-semibold tabular-nums text-[var(--status-active-fg)]">
@@ -125,7 +149,7 @@ export function RemittanceBuilder({
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-md border border-[var(--border-hairline)] bg-[var(--surface-ledger)]">
+      <div className="overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-ledger)]">
         <table className="w-full border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-xs font-medium text-[var(--ink-secondary)]">
@@ -198,25 +222,31 @@ export function RemittanceBuilder({
         </table>
       </div>
 
-      <div className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-ledger)] p-4">
+      <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-ledger)] p-4 sm:p-5">
         <FieldLabel htmlFor="remit-notes">Statement notes (optional)</FieldLabel>
         <Input
           id="remit-notes"
+          disabled={isBusy}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           placeholder="e.g., Q4 settlement across all Ikoyi and Victoria Island units"
         />
-        <div className="mt-4 flex items-center justify-between gap-3">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs text-[var(--ink-secondary)]">
             {selectedIds.length} of {entries.length} unsettled ledger entries
             selected.
           </p>
           <Button
             type="button"
-            disabled={isPending || selectedIds.length === 0 || totals.net < 0n}
+            loading={isBusy}
+            disabled={isBusy || selectedIds.length === 0 || totals.net < 0n}
             onClick={handleCreate}
           >
-            {isPending ? "Creating draft..." : "Draft remittance statement"}
+            {isRedirecting
+              ? "Opening statement..."
+              : isBusy
+                ? "Creating draft..."
+                : "Draft remittance statement"}
           </Button>
         </div>
       </div>

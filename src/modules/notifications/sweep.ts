@@ -242,7 +242,7 @@ export async function runDailyExpirySweep(options?: {
       subject: `[Deedly] ${newAlerts.length} statutory & renewal alert(s) — ${chamber.name}`,
       html: `
         <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#0f172a;max-width:640px;">
-          <h2 style="margin:0 0 8px;font-size:18px;color:#1b365d;">${escapeHtml(chamber.name)} — Daily Statutory Alert</h2>
+          <h2 style="margin:0 0 8px;font-size:18px;color:#113a2f;">${escapeHtml(chamber.name)} — Daily Statutory Alert</h2>
           <p style="margin:0 0 16px;font-size:14px;color:#475569;">The following tenancies reached an expiration or statutory Notice to Quit milestone:</p>
           <table style="width:100%;border-collapse:collapse;font-size:13px;border:1px solid #e2e8f0;">
             <thead>
@@ -256,7 +256,7 @@ export async function runDailyExpirySweep(options?: {
             <tbody>${listHtml}</tbody>
           </table>
           <p style="margin:16px 0 0;font-size:13px;">
-            <a href="${escapeHtml(appUrl)}/notices" style="color:#1b365d;font-weight:600;">Open Statutory Notice Workbench</a>
+            <a href="${escapeHtml(appUrl)}/notices" style="color:#113a2f;font-weight:600;">Open Statutory Notice Workbench</a>
           </p>
         </div>
       `,
@@ -381,7 +381,7 @@ export async function runWeeklyDigest(options?: {
       subject: `[Deedly] Monday Chambers Digest — ${chamber.name}`,
       html: `
         <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#0f172a;max-width:600px;">
-          <h2 style="margin:0 0 8px;font-size:18px;color:#1b365d;">${escapeHtml(chamber.name)} — Monday Digest</h2>
+          <h2 style="margin:0 0 8px;font-size:18px;color:#113a2f;">${escapeHtml(chamber.name)} — Monday Digest</h2>
           <p style="margin:0 0 16px;font-size:14px;color:#475569;">Weekly fiduciary and tenancy expiration summary:</p>
           <ul style="padding-left:18px;font-size:14px;line-height:1.7;">
             <li><strong>Overdue / Expired:</strong> ${overdue}</li>
@@ -391,11 +391,11 @@ export async function runWeeklyDigest(options?: {
             <li><strong>Unremitted Client Trust Funds:</strong> ${escapeHtml(trustSummary)}</li>
           </ul>
           <p style="margin:16px 0 0;font-size:13px;">
-            <a href="${escapeHtml(appUrl)}" style="color:#1b365d;font-weight:600;">Open Deedly Command Center</a>
+            <a href="${escapeHtml(appUrl)}/dashboard" style="color:#113a2f;font-weight:600;">Open Deedly Command Center</a>
           </p>
         </div>
       `,
-      text: `${chamber.name} — Monday Digest\n\nOverdue: ${overdue}\nDue 1–30d: ${due30}\nDue 31–90d: ${due90}\n6-Month Notice Horizon: ${horizon6m}\nUnremitted Client Trust Funds: ${trustSummary}\n\nCommand Center: ${appUrl}`,
+      text: `${chamber.name} — Monday Digest\n\nOverdue: ${overdue}\nDue 1–30d: ${due30}\nDue 31–90d: ${due90}\n6-Month Notice Horizon: ${horizon6m}\nUnremitted Client Trust Funds: ${trustSummary}\n\nCommand Center: ${appUrl}/dashboard`,
     });
 
     summary.digestsSent += 1;

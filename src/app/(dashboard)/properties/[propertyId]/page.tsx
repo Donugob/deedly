@@ -1,7 +1,14 @@
+import {
+  ArrowLeft,
+  ArrowRight,
+  Sparkle,
+} from "@phosphor-icons/react/dist/ssr";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ActionLink } from "@/components/layout/nav-feedback";
 import { Badge } from "@/components/ui/badge";
+import { PageReveal } from "@/components/ui/motion";
 import { withChamberContext } from "@/db";
 import { clients, properties, tenancies, units } from "@/db/schema";
 import { serializeMinor } from "@/lib/money";
@@ -17,6 +24,7 @@ export default async function PropertyDetailPage({
   const { propertyId } = await params;
   const ctx = await requireChamberContext();
   const canWriteUnits = hasPermission(ctx.role, "unit:write");
+  const canAssignTenancy = hasPermission(ctx.role, "tenancy:write");
 
   const data = await withChamberContext(ctx.chamber.id, async (tx) => {
     const [[prop], unitRows] = await Promise.all([
@@ -86,23 +94,27 @@ export default async function PropertyDetailPage({
     unitCategory: u.unitCategory,
     currency: u.currency,
     targetAnnualRentMinor: serializeMinor(u.targetAnnualRentMinor),
-    availabilityOverride: u.availabilityOverride as UnitRowItem["availabilityOverride"],
+    availabilityOverride:
+      u.availabilityOverride as UnitRowItem["availabilityOverride"],
     isOccupied: u.liveTenancyCount > 0,
     activeTenancyId: u.activeTenancyId,
   }));
 
   const p = data.prop.property;
+  const firstVacantUnit = serializedUnits.find((u) => !u.isOccupied);
+  const occupiedCount = serializedUnits.filter((u) => u.isOccupied).length;
 
   return (
-    <div className="space-y-6">
-      <div className="border-b border-[var(--border-hairline)] pb-4">
+    <PageReveal className="space-y-6">
+      <div className="border-b border-[var(--border-hairline)] pb-5">
         <Link
           href="/properties"
-          className="text-xs text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+          className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
         >
-          Properties
+          <ArrowLeft size={12} weight="bold" />
+          <span>Properties</span>
         </Link>
-        <div className="mt-1 flex flex-wrap items-center gap-2.5">
+        <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
           <h1 className="font-display text-2xl font-semibold tracking-[-0.015em] text-[var(--ink-primary)] sm:text-[26px]">
             {p.title}
           </h1>
@@ -113,30 +125,79 @@ export default async function PropertyDetailPage({
           {p.lga ? ` (${p.lga} LGA)` : ""} — Owned by{" "}
           <Link
             href={`/clients/${data.prop.clientId}`}
-            className="font-medium text-[var(--accent-chambers)] hover:underline"
+            className="font-semibold text-[var(--accent-chambers)] hover:underline"
           >
             {data.prop.clientName}
           </Link>
         </p>
       </div>
 
+      {/* Contextual Next-Step Guidance for Fresh Properties */}
+      {serializedUnits.length === 0 && canWriteUnits ? (
+        <div className="flex items-start gap-3 rounded-xl border border-[var(--accent-brass-border)] bg-[var(--accent-brass-soft)] px-4 py-3.5 text-xs text-[var(--ink-primary)]">
+          <Sparkle
+            size={16}
+            weight="fill"
+            className="mt-0.5 shrink-0 text-[var(--accent-brass)]"
+          />
+          <div>
+            <p className="font-semibold">
+              Next step: Define rentable units for {p.title}
+            </p>
+            <p className="mt-0.5 text-[var(--ink-secondary)]">
+              Add each flat, shop, or office below (for example, Flat 1A, Flat
+              1B) so you can assign tenants and track rent cycles individually.
+            </p>
+          </div>
+        </div>
+      ) : occupiedCount === 0 && firstVacantUnit && canAssignTenancy ? (
+        <div className="flex flex-col justify-between gap-3 rounded-xl border border-[var(--accent-brass-border)] bg-[var(--accent-brass-soft)] px-4 py-3.5 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-3 text-xs text-[var(--ink-primary)]">
+            <Sparkle
+              size={16}
+              weight="fill"
+              className="mt-0.5 shrink-0 text-[var(--accent-brass)]"
+            />
+            <div>
+              <p className="font-semibold">
+                {firstVacantUnit.unitLabel} is vacant and ready for occupancy
+              </p>
+              <p className="mt-0.5 text-[var(--ink-secondary)]">
+                Next step: Assign a tenant to initialize billing Cycle #1 and
+                statutory notice dates.
+              </p>
+            </div>
+          </div>
+          <ActionLink
+            href={`/tenancies/new?unitId=${firstVacantUnit.id}`}
+            size="sm"
+            className="shrink-0 self-start sm:self-center"
+          >
+            <span>Assign tenant</span>
+            <ArrowRight size={13} weight="bold" />
+          </ActionLink>
+        </div>
+      ) : null}
+
       {/* Title Metadata */}
-      <section className="grid grid-cols-1 gap-px overflow-hidden rounded-md border border-[var(--border-hairline)] bg-[var(--border-hairline)] sm:grid-cols-3">
-        <div className="bg-[var(--surface-ledger)] p-4">
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-ledger)] p-4 shadow-[var(--shadow-card)]">
           <p className="text-xs text-[var(--ink-secondary)]">Title instrument</p>
           <p className="mt-1 text-sm font-medium text-[var(--ink-primary)]">
             {p.titleDocumentType || "Not recorded"}
           </p>
         </div>
-        <div className="bg-[var(--surface-ledger)] p-4">
-          <p className="text-xs text-[var(--ink-secondary)]">Registration details</p>
+        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-ledger)] p-4 shadow-[var(--shadow-card)]">
+          <p className="text-xs text-[var(--ink-secondary)]">
+            Registration details
+          </p>
           <p className="mt-1 text-sm font-medium text-[var(--ink-primary)]">
             {p.titleRegistrationDetails || "Not recorded"}
           </p>
         </div>
-        <div className="bg-[var(--surface-ledger)] p-4">
+        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-ledger)] p-4 shadow-[var(--shadow-card)]">
           <p className="text-xs text-[var(--ink-secondary)]">Survey plan</p>
-          <p className="mt-1 text-sm font-medium tabular-nums text-[var(--ink-primary)]">
+          <p className="mt-1 font-mono text-sm font-medium tabular-nums text-[var(--ink-primary)]">
             {p.surveyPlanNumber || "Not recorded"}
           </p>
         </div>
@@ -148,6 +209,6 @@ export default async function PropertyDetailPage({
         canWrite={canWriteUnits}
         units={serializedUnits}
       />
-    </div>
+    </PageReveal>
   );
 }

@@ -97,7 +97,7 @@ export async function logRentPaymentAction(formData: FormData): Promise<
     revalidatePath(`/tenancies/${parsed.data.tenancyId}`);
     revalidatePath("/tenancies");
     revalidatePath("/ledger");
-    revalidatePath("/");
+    revalidatePath("/dashboard");
 
     return {
       ok: true,
@@ -140,7 +140,7 @@ export async function voidLedgerGroupAction(
 
     revalidatePath("/ledger");
     revalidatePath("/tenancies");
-    revalidatePath("/");
+    revalidatePath("/dashboard");
     return { ok: true, data: { reversedCount: res.reversedCount } };
   } catch (err) {
     return {

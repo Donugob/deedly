@@ -153,7 +153,7 @@ export async function assignTenancyAction(
     revalidatePath("/tenancies");
     revalidatePath("/properties");
     revalidatePath("/ledger");
-    revalidatePath("/");
+    revalidatePath("/dashboard");
     return { ok: true, data: { tenancyId: result.tenancyId } };
   } catch (err) {
     const e = err as { message?: string; cause?: { message?: string } };

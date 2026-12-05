@@ -8,12 +8,24 @@ import {
   UsersThree,
   Wallet,
 } from "@phosphor-icons/react/dist/ssr";
-import { and, count, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import Link from "next/link";
+import { ChamberLaunchpad } from "@/components/domain/chamber-launchpad";
+import {
+  ActionLink,
+  PendingLinkIndicator,
+} from "@/components/layout/nav-feedback";
 import { Badge } from "@/components/ui/badge";
 import { PageReveal } from "@/components/ui/motion";
 import { withChamberContext } from "@/db";
-import { clients, properties, tenancies, units } from "@/db/schema";
+import {
+  clients,
+  ledgerEntries,
+  properties,
+  remittances,
+  tenancies,
+  units,
+} from "@/db/schema";
 import { formatMinorUnits } from "@/lib/money";
 import { hasPermission } from "@/lib/rbac";
 import { requireChamberContext } from "@/lib/session";
@@ -39,6 +51,11 @@ export default async function DashboardHomePage() {
       [propertyCount],
       [unitCount],
       [occupiedCount],
+      [paymentCount],
+      [remittanceCount],
+      [firstClient],
+      [firstProperty],
+      [firstTenancy],
       urgencyRows,
       triageRows,
       trustRows,
@@ -73,6 +90,44 @@ export default async function DashboardHomePage() {
             sql`${tenancies.status} IN ('ACTIVE', 'NOTICE_SERVED', 'IN_LITIGATION')`,
           ),
         ),
+      tx
+        .select({ total: count() })
+        .from(ledgerEntries)
+        .where(
+          and(
+            eq(ledgerEntries.chamberId, ctx.chamber.id),
+            eq(ledgerEntries.entryType, "RENT_PAYMENT"),
+          ),
+        ),
+      tx
+        .select({ total: count() })
+        .from(remittances)
+        .where(eq(remittances.chamberId, ctx.chamber.id)),
+      tx
+        .select({ id: clients.id })
+        .from(clients)
+        .where(
+          and(eq(clients.chamberId, ctx.chamber.id), isNull(clients.archivedAt)),
+        )
+        .orderBy(asc(clients.createdAt))
+        .limit(1),
+      tx
+        .select({ id: properties.id })
+        .from(properties)
+        .where(
+          and(
+            eq(properties.chamberId, ctx.chamber.id),
+            isNull(properties.archivedAt),
+          ),
+        )
+        .orderBy(asc(properties.createdAt))
+        .limit(1),
+      tx
+        .select({ id: tenancies.id })
+        .from(tenancies)
+        .where(eq(tenancies.chamberId, ctx.chamber.id))
+        .orderBy(asc(tenancies.createdAt))
+        .limit(1),
       tx.execute<{ urgency_bucket: string; total: string }>(sql`
         SELECT urgency_bucket, COUNT(*)::text AS total
         FROM v_tenancy_urgency
@@ -112,6 +167,11 @@ export default async function DashboardHomePage() {
       properties: propertyCount?.total ?? 0,
       units: unitCount?.total ?? 0,
       occupied: occupiedCount?.total ?? 0,
+      payments: paymentCount?.total ?? 0,
+      remittances: remittanceCount?.total ?? 0,
+      firstClientId: firstClient?.id ?? null,
+      firstPropertyId: firstProperty?.id ?? null,
+      firstTenancyId: firstTenancy?.id ?? null,
       urgencyMap: new Map(
         urgencyRows.map((r) => [r.urgency_bucket, Number(r.total)]),
       ),
@@ -183,42 +243,52 @@ export default async function DashboardHomePage() {
         </div>
         {canWrite ? (
           <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href="/import"
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-ledger)] px-3 text-xs font-medium text-[var(--ink-primary)] shadow-[var(--shadow-card)] transition-colors hover:bg-[var(--surface-subtle)]"
-            >
+            <ActionLink href="/import" variant="secondary" size="sm">
               <UploadSimple size={14} weight="regular" />
               Import CSV
-            </Link>
-            <Link
-              href="/clients/new"
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-ledger)] px-3 text-xs font-medium text-[var(--ink-primary)] shadow-[var(--shadow-card)] transition-colors hover:bg-[var(--surface-subtle)]"
-            >
+            </ActionLink>
+            <ActionLink href="/clients/new" variant="secondary" size="sm">
               <Plus size={14} weight="regular" />
               Add client
-            </Link>
-            <Link
-              href="/properties/new"
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--accent-chambers)] px-3.5 text-xs font-medium text-white shadow-[0_1px_2px_rgba(14,27,23,0.18)] transition-all hover:bg-[var(--accent-chambers-hover)] active:scale-[0.985]"
-            >
+            </ActionLink>
+            <ActionLink href="/properties/new" variant="primary" size="sm">
               <Plus size={14} weight="bold" />
               Add property
-            </Link>
+            </ActionLink>
           </div>
         ) : null}
       </div>
+
+      {/* Guided 5-Step Chamber Launchpad (auto-hides once all 5 complete) */}
+      {canWrite ? (
+        <ChamberLaunchpad
+          status={{
+            hasClient: summary.clients > 0,
+            hasPropertyAndUnit: summary.properties > 0 && summary.units > 0,
+            hasTenancy: summary.occupied > 0 || summary.firstTenancyId !== null,
+            hasPayment: summary.payments > 0,
+            hasRemittance: summary.remittances > 0,
+            firstClientId: summary.firstClientId,
+            firstPropertyId: summary.firstPropertyId,
+            firstTenancyId: summary.firstTenancyId,
+          }}
+        />
+      ) : null}
 
       {/* Portfolio Occupancy & Trust Summary Strip */}
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Link
           href="/clients"
-          className="group rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-ledger)] p-4 shadow-[var(--shadow-card)] transition-colors hover:border-[var(--border-strong)]"
+          className="group rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-ledger)] p-4 shadow-[var(--shadow-card)] transition-all duration-150 hover:border-[var(--border-strong)] active:scale-[0.99]"
         >
           <div className="flex items-center justify-between text-[var(--ink-muted)]">
             <span className="text-xs font-medium text-[var(--ink-secondary)]">
               Clients
             </span>
-            <UsersThree size={16} weight="regular" />
+            <div className="flex items-center gap-1.5">
+              <PendingLinkIndicator />
+              <UsersThree size={16} weight="regular" />
+            </div>
           </div>
           <p className="mt-2 font-display text-3xl font-semibold tabular-nums text-[var(--ink-primary)]">
             {summary.clients}
@@ -230,13 +300,16 @@ export default async function DashboardHomePage() {
 
         <Link
           href="/properties"
-          className="group rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-ledger)] p-4 shadow-[var(--shadow-card)] transition-colors hover:border-[var(--border-strong)]"
+          className="group rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-ledger)] p-4 shadow-[var(--shadow-card)] transition-all duration-150 hover:border-[var(--border-strong)] active:scale-[0.99]"
         >
           <div className="flex items-center justify-between text-[var(--ink-muted)]">
             <span className="text-xs font-medium text-[var(--ink-secondary)]">
               Properties
             </span>
-            <Buildings size={16} weight="regular" />
+            <div className="flex items-center gap-1.5">
+              <PendingLinkIndicator />
+              <Buildings size={16} weight="regular" />
+            </div>
           </div>
           <p className="mt-2 font-display text-3xl font-semibold tabular-nums text-[var(--ink-primary)]">
             {summary.properties}
@@ -248,13 +321,16 @@ export default async function DashboardHomePage() {
 
         <Link
           href="/tenancies"
-          className="group col-span-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-ledger)] p-4 shadow-[var(--shadow-card)] transition-colors hover:border-[var(--border-strong)] lg:col-span-1"
+          className="group col-span-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-ledger)] p-4 shadow-[var(--shadow-card)] transition-all duration-150 hover:border-[var(--border-strong)] active:scale-[0.99] lg:col-span-1"
         >
           <div className="flex items-center justify-between text-[var(--ink-muted)]">
             <span className="text-xs font-medium text-[var(--ink-secondary)]">
               Occupancy
             </span>
-            <Key size={16} weight="regular" />
+            <div className="flex items-center gap-1.5">
+              <PendingLinkIndicator />
+              <Key size={16} weight="regular" />
+            </div>
           </div>
           <div className="mt-2 flex items-baseline gap-1.5">
             <span className="font-display text-3xl font-semibold tabular-nums text-[var(--ink-primary)]">
@@ -266,7 +342,7 @@ export default async function DashboardHomePage() {
           </div>
           <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]">
             <div
-              className="h-full rounded-full bg-[var(--accent-chambers)]"
+              className="h-full rounded-full bg-[var(--accent-chambers)] transition-all duration-500"
               style={{ width: `${occupancyPct}%` }}
             />
           </div>
@@ -274,15 +350,18 @@ export default async function DashboardHomePage() {
 
         <Link
           href="/remittances"
-          className="group col-span-2 rounded-xl border border-[var(--accent-brass-border)] bg-[var(--surface-ledger)] p-4 shadow-[var(--shadow-card)] transition-colors hover:border-[var(--accent-brass)]"
+          className="group col-span-2 rounded-xl border border-[var(--accent-brass-border)] bg-[var(--surface-ledger)] p-4 shadow-[var(--shadow-card)] transition-all duration-150 hover:border-[var(--accent-brass)] active:scale-[0.99]"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-[var(--ink-secondary)]">
               Unremitted client trust funds
             </span>
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--accent-brass-soft)] text-[var(--accent-brass)]">
-              <Wallet size={15} weight="regular" />
-            </span>
+            <div className="flex items-center gap-1.5">
+              <PendingLinkIndicator />
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--accent-brass-soft)] text-[var(--accent-brass)]">
+                <Wallet size={15} weight="regular" />
+              </span>
+            </div>
           </div>
           <div className="mt-2 space-y-0.5">
             {summary.trustBalances.length === 0 ? (
@@ -330,6 +409,7 @@ export default async function DashboardHomePage() {
           >
             <span>Open notice workbench</span>
             <ArrowRight size={13} weight="bold" />
+            <PendingLinkIndicator />
           </Link>
         </div>
 
@@ -384,9 +464,10 @@ export default async function DashboardHomePage() {
                               ? `${Math.abs(t.days_until_expiry)}d overdue`
                               : `${t.days_until_expiry}d left`}
                           </span>
-                          <span className="inline-flex items-center gap-0.5 font-semibold text-[var(--accent-chambers)]">
+                          <span className="inline-flex items-center gap-1 font-semibold text-[var(--accent-chambers)]">
                             Open
                             <ArrowRight size={11} weight="bold" />
+                            <PendingLinkIndicator />
                           </span>
                         </div>
                       </Link>

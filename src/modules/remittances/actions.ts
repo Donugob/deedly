@@ -110,7 +110,7 @@ export async function markRemittancePaidAction(input: {
     revalidatePath("/remittances");
     revalidatePath(`/remittances/${input.remittanceId}`);
     revalidatePath("/ledger");
-    revalidatePath("/");
+    revalidatePath("/dashboard");
     return { ok: true };
   } catch (err) {
     return {
@@ -141,7 +141,7 @@ export async function voidRemittanceAction(input: {
     revalidatePath("/remittances");
     revalidatePath(`/remittances/${input.remittanceId}`);
     revalidatePath("/ledger");
-    revalidatePath("/");
+    revalidatePath("/dashboard");
     return { ok: true };
   } catch (err) {
     return {

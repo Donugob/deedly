@@ -105,7 +105,7 @@ export async function createClientAction(
   });
 
   revalidatePath("/clients");
-  revalidatePath("/");
+  revalidatePath("/dashboard");
   return { ok: true, data: { id: created.id } };
 }
 
@@ -208,6 +208,6 @@ export async function archiveClientAction(
   });
 
   revalidatePath("/clients");
-  revalidatePath("/");
+  revalidatePath("/dashboard");
   return { ok: true };
 }

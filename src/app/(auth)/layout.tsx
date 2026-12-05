@@ -1,4 +1,5 @@
 import { Gavel, LockKey, Scales } from "@phosphor-icons/react/dist/ssr";
+import Link from "next/link";
 import { DeedlyLogo } from "@/components/brand/deedly-logo";
 import { PageReveal } from "@/components/ui/motion";
 
@@ -30,7 +31,9 @@ export default function AuthLayout({
       {/* Sovereign Chambers Brand Showcase Panel (Desktop) */}
       <aside className="bg-chambers-grid hidden flex-col justify-between px-10 py-10 text-white lg:flex">
         <div>
-          <DeedlyLogo variant="full" theme="inverted" />
+          <Link href="/" className="inline-flex items-center">
+            <DeedlyLogo variant="full" theme="inverted" />
+          </Link>
 
           <div className="mt-14">
             <div className="mb-4 h-0.5 w-10 rounded-full bg-[#C99A3B]" />
@@ -76,7 +79,9 @@ export default function AuthLayout({
       <div className="flex min-h-screen flex-col items-center justify-center px-4 py-10 sm:px-8">
         <div className="w-full max-w-[460px]">
           <div className="mb-6 lg:hidden">
-            <DeedlyLogo variant="full" />
+            <Link href="/" className="inline-flex items-center">
+              <DeedlyLogo variant="full" />
+            </Link>
           </div>
 
           <PageReveal className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-ledger)] p-6 shadow-[var(--shadow-card)] sm:p-8">

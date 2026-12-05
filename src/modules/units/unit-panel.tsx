@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { CurrencyInput, FieldLabel, Input, Select } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { formatMinorUnits } from "@/lib/money";
+import { useSubmitLock } from "@/lib/use-submit-lock";
 import { createUnitAction, updateUnitOverrideAction } from "./actions";
 
 export interface UnitRowItem {
@@ -39,26 +40,37 @@ export function UnitPanel({
   const formRef = useRef<HTMLFormElement>(null);
   const [rentInput, setRentInput] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [updatingUnitId, setUpdatingUnitId] = useState<string | null>(null);
+  const { isBusy, acquire, release } = useSubmitLock();
 
-  async function handleAddUnit(formData: FormData) {
+  async function handleAddUnit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!acquire()) return;
     setError(null);
-    setSaving(true);
+
+    const formData = new FormData(e.currentTarget);
     formData.set("propertyId", propertyId);
-    const res = await createUnitAction(formData);
-    setSaving(false);
-    if (!res.ok) {
-      setError(res.error);
-      return;
+
+    try {
+      const res = await createUnitAction(formData);
+      if (!res.ok) {
+        setError(res.error);
+        release();
+        return;
+      }
+      const label = String(formData.get("unitLabel") || "Unit");
+      formRef.current?.reset();
+      setRentInput("");
+      toast({
+        title: `${label} added`,
+        description: "Ready to assign a tenant whenever vacant.",
+      });
+      release();
+      router.refresh();
+    } catch {
+      setError("Network error while adding unit. Please try again.");
+      release();
     }
-    const label = String(formData.get("unitLabel") || "Unit");
-    formRef.current?.reset();
-    setRentInput("");
-    toast({
-      title: `${label} added`,
-      description: "Ready to assign a tenant whenever vacant.",
-    });
-    router.refresh();
   }
 
   async function handleOverrideChange(
@@ -66,16 +78,22 @@ export function UnitPanel({
     unitLabel: string,
     value: "NONE" | "UNDER_MAINTENANCE" | "LITIGATION_HOLD",
   ) {
-    await updateUnitOverrideAction(unitId, propertyId, value);
-    toast({
-      title: `${unitLabel} status updated`,
-      description:
-        value === "NONE"
-          ? "Unit returned to normal availability."
-          : `Marked as ${value.replaceAll("_", " ").toLowerCase()}.`,
-      tone: "info",
-    });
-    router.refresh();
+    if (updatingUnitId) return;
+    setUpdatingUnitId(unitId);
+    try {
+      await updateUnitOverrideAction(unitId, propertyId, value);
+      toast({
+        title: `${unitLabel} status updated`,
+        description:
+          value === "NONE"
+            ? "Unit returned to normal availability."
+            : `Marked as ${value.replaceAll("_", " ").toLowerCase()}.`,
+        tone: "info",
+      });
+      router.refresh();
+    } finally {
+      setUpdatingUnitId(null);
+    }
   }
 
   return (
@@ -141,6 +159,7 @@ export function UnitPanel({
                       <Select
                         aria-label={`Availability override for ${u.unitLabel}`}
                         defaultValue={u.availabilityOverride}
+                        disabled={updatingUnitId === u.id}
                         onChange={(e) =>
                           handleOverrideChange(
                             u.id,
@@ -224,6 +243,7 @@ export function UnitPanel({
                           <Select
                             aria-label={`Availability override for ${u.unitLabel}`}
                             defaultValue={u.availabilityOverride}
+                            disabled={updatingUnitId === u.id}
                             onChange={(e) =>
                               handleOverrideChange(
                                 u.id,
@@ -276,56 +296,61 @@ export function UnitPanel({
           </h3>
           <form
             ref={formRef}
-            action={handleAddUnit}
-            className="grid grid-cols-1 gap-3.5 sm:grid-cols-4"
+            onSubmit={handleAddUnit}
+            className="space-y-3.5"
           >
-            <div>
-              <FieldLabel htmlFor="unitLabel" required>
-                Unit label
-              </FieldLabel>
-              <Input
-                id="unitLabel"
-                name="unitLabel"
-                required
-                placeholder="Flat 2B / Shop 4"
-              />
-            </div>
-            <div>
-              <FieldLabel htmlFor="unitCategory">Category</FieldLabel>
-              <Select
-                id="unitCategory"
-                name="unitCategory"
-                defaultValue="RESIDENTIAL"
-              >
-                <option value="RESIDENTIAL">Residential</option>
-                <option value="COMMERCIAL">Commercial</option>
-                <option value="INDUSTRIAL">Industrial</option>
-                <option value="LAND">Land</option>
-              </Select>
-            </div>
-            <div>
-              <FieldLabel htmlFor="targetAnnualRent">
-                Target annual rent ({defaultCurrency.trim()})
-              </FieldLabel>
-              <CurrencyInput
-                id="targetAnnualRent"
-                name="targetAnnualRent"
-                currency={defaultCurrency}
-                value={rentInput}
-                onChange={(e) => setRentInput(e.target.value)}
-                placeholder="3500000"
-              />
-            </div>
-            <div className="flex items-start sm:pt-[22px]">
-              <Button
-                type="submit"
-                loading={saving}
-                className="h-10 w-full"
-              >
-                <Plus size={15} weight="bold" />
-                {saving ? "Adding..." : "Add unit"}
-              </Button>
-            </div>
+            <fieldset
+              disabled={isBusy}
+              className={`grid grid-cols-1 gap-3.5 transition-opacity sm:grid-cols-4 ${isBusy ? "opacity-75" : ""}`}
+            >
+              <div>
+                <FieldLabel htmlFor="unitLabel" required>
+                  Unit label
+                </FieldLabel>
+                <Input
+                  id="unitLabel"
+                  name="unitLabel"
+                  required
+                  placeholder="Flat 2B / Shop 4"
+                />
+              </div>
+              <div>
+                <FieldLabel htmlFor="unitCategory">Category</FieldLabel>
+                <Select
+                  id="unitCategory"
+                  name="unitCategory"
+                  defaultValue="RESIDENTIAL"
+                >
+                  <option value="RESIDENTIAL">Residential</option>
+                  <option value="COMMERCIAL">Commercial</option>
+                  <option value="INDUSTRIAL">Industrial</option>
+                  <option value="LAND">Land</option>
+                </Select>
+              </div>
+              <div>
+                <FieldLabel htmlFor="targetAnnualRent">
+                  Target annual rent ({defaultCurrency.trim()})
+                </FieldLabel>
+                <CurrencyInput
+                  id="targetAnnualRent"
+                  name="targetAnnualRent"
+                  currency={defaultCurrency}
+                  value={rentInput}
+                  onChange={(e) => setRentInput(e.target.value)}
+                  placeholder="3500000"
+                />
+              </div>
+              <div className="flex items-start sm:pt-[22px]">
+                <Button
+                  type="submit"
+                  loading={isBusy}
+                  className="h-10 w-full"
+                >
+                  <Plus size={15} weight="bold" />
+                  {isBusy ? "Adding..." : "Add unit"}
+                </Button>
+              </div>
+            </fieldset>
 
             <AnimatePresence>
               {error ? (
@@ -333,7 +358,7 @@ export function UnitPanel({
                   initial={{ opacity: 0, y: -4 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
-                  className="col-span-full flex items-start gap-2 rounded-lg border border-[var(--status-overdue-border)] bg-[var(--status-overdue-bg)] px-3 py-2 text-xs font-medium text-[var(--status-overdue-fg)]"
+                  className="flex items-start gap-2 rounded-lg border border-[var(--status-overdue-border)] bg-[var(--status-overdue-bg)] px-3 py-2 text-xs font-medium text-[var(--status-overdue-fg)]"
                 >
                   <WarningCircle
                     size={15}

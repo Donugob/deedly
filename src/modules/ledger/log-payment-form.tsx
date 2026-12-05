@@ -1,14 +1,18 @@
 "use client";
 
 import {
+  ArrowRight,
+  Bank,
   CheckCircle,
   FilePdf,
   WarningCircle,
 } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { WhatsAppShareButton } from "@/components/domain/whatsapp-share-button";
+import { PendingLinkIndicator } from "@/components/layout/nav-feedback";
 import { Button } from "@/components/ui/button";
 import { CurrencyInput, FieldLabel, Input, Select } from "@/components/ui/input";
 import { FIDUCIARY_EASE } from "@/components/ui/motion";
@@ -20,11 +24,13 @@ import {
   formatMinorUnits,
   parseMajorToMinor,
 } from "@/lib/money";
+import { useSubmitLock } from "@/lib/use-submit-lock";
 import { buildReceiptWhatsAppText } from "@/lib/whatsapp";
 import { logRentPaymentAction } from "./actions";
 
 export function LogPaymentForm({
   tenancyId,
+  clientId,
   openCycleId,
   defaultAmountMajor,
   currency,
@@ -38,6 +44,7 @@ export function LogPaymentForm({
   periodEnd,
 }: {
   tenancyId: string;
+  clientId?: string;
   openCycleId?: string;
   defaultAmountMajor: string;
   currency: string;
@@ -58,7 +65,7 @@ export function LogPaymentForm({
   const [idempotencyKey, setIdempotencyKey] = useState(() =>
     crypto.randomUUID(),
   );
-  const [saving, setSaving] = useState(false);
+  const { isBusy, acquire, release } = useSubmitLock();
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<{
     receiptEntryId: string;
@@ -86,7 +93,8 @@ export function LogPaymentForm({
     // ignore preview parse error while user is typing
   }
 
-  async function handleSubmit(formData: FormData) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
     setError(null);
     if (forceAdvanceWithWaiver && waivedReason.trim().length < 3) {
       setError(
@@ -94,8 +102,9 @@ export function LogPaymentForm({
       );
       return;
     }
+    if (!acquire()) return;
 
-    setSaving(true);
+    const formData = new FormData(e.currentTarget);
     formData.set("tenancyId", tenancyId);
     if (openCycleId) formData.set("rentCycleId", openCycleId);
     formData.set("idempotencyKey", idempotencyKey);
@@ -104,36 +113,42 @@ export function LogPaymentForm({
       formData.set("waivedReason", waivedReason.trim());
     }
 
-    const res = await logRentPaymentAction(formData);
-    setSaving(false);
+    try {
+      const res = await logRentPaymentAction(formData);
 
-    if (!res.ok || !res.data) {
-      setError(!res.ok ? res.error : "Unable to log payment.");
-      return;
+      if (!res.ok || !res.data) {
+        setError(!res.ok ? res.error : "Unable to log payment.");
+        release();
+        return;
+      }
+
+      const paidMinor = parseMajorToMinor(
+        String(formData.get("amountPaid") || "0"),
+      );
+      const receiptNumber = res.data.receiptNumber;
+      setReceipt({
+        receiptEntryId: res.data.receiptEntryId,
+        receiptNumber,
+        amountFormatted: formatMinorUnits(paidMinor, currency),
+        feeFormatted: formatMinorUnits(res.data.managementFeeMinor, currency),
+        netFormatted: formatMinorUnits(res.data.netLandlordMinor, currency),
+        cycleStatus: res.data.cycleStatus,
+        cycleAdvanced: res.data.cycleAdvanced,
+        noticeWaiverWarning: res.data.noticeWaiverWarning,
+      });
+      setForceAdvanceWithWaiver(false);
+      setWaivedReason("");
+      setIdempotencyKey(crypto.randomUUID());
+      toast({
+        title: `Receipt ${receiptNumber} issued`,
+        description: `Net landlord trust credited ${formatMinorUnits(res.data.netLandlordMinor, currency)}.`,
+      });
+      release();
+      router.refresh();
+    } catch {
+      setError("Network error while logging payment. Please try again.");
+      release();
     }
-
-    const paidMinor = parseMajorToMinor(
-      String(formData.get("amountPaid") || "0"),
-    );
-    const receiptNumber = res.data.receiptNumber;
-    setReceipt({
-      receiptEntryId: res.data.receiptEntryId,
-      receiptNumber,
-      amountFormatted: formatMinorUnits(paidMinor, currency),
-      feeFormatted: formatMinorUnits(res.data.managementFeeMinor, currency),
-      netFormatted: formatMinorUnits(res.data.netLandlordMinor, currency),
-      cycleStatus: res.data.cycleStatus,
-      cycleAdvanced: res.data.cycleAdvanced,
-      noticeWaiverWarning: res.data.noticeWaiverWarning,
-    });
-    setForceAdvanceWithWaiver(false);
-    setWaivedReason("");
-    setIdempotencyKey(crypto.randomUUID());
-    toast({
-      title: `Receipt ${receiptNumber} issued`,
-      description: `Net landlord trust credited ${formatMinorUnits(res.data.netLandlordMinor, currency)}.`,
-    });
-    router.refresh();
   }
 
   return (
@@ -198,6 +213,21 @@ export function LogPaymentForm({
                       periodEnd,
                     })}
                   />
+                  {clientId ? (
+                    <Link
+                      href={`/remittances/new?clientId=${clientId}&currency=${currency.trim()}`}
+                      className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-[var(--accent-brass-border)] bg-[var(--surface-ledger)] px-3 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--accent-brass-soft)]"
+                    >
+                      <Bank
+                        size={14}
+                        weight="regular"
+                        className="text-[var(--accent-brass)]"
+                      />
+                      <span>Prepare landlord remittance</span>
+                      <ArrowRight size={12} weight="bold" />
+                      <PendingLinkIndicator />
+                    </Link>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -205,7 +235,11 @@ export function LogPaymentForm({
         ) : null}
       </AnimatePresence>
 
-      <form action={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <fieldset
+          disabled={isBusy}
+          className={`space-y-4 transition-opacity ${isBusy ? "opacity-75" : ""}`}
+        >
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
           <div>
             <FieldLabel htmlFor="amountPaid" required>
@@ -328,6 +362,7 @@ export function LogPaymentForm({
             ) : null}
           </AnimatePresence>
         </div>
+        </fieldset>
 
         <AnimatePresence>
           {error ? (
@@ -344,8 +379,8 @@ export function LogPaymentForm({
         </AnimatePresence>
 
         <div className="flex justify-end">
-          <Button type="submit" loading={saving}>
-            {saving ? "Logging payment..." : "Log rent payment"}
+          <Button type="submit" loading={isBusy}>
+            {isBusy ? "Logging payment..." : "Log rent payment"}
           </Button>
         </div>
       </form>

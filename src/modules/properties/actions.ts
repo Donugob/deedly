@@ -138,7 +138,7 @@ export async function createPropertyAction(
 
   revalidatePath("/properties");
   revalidatePath(`/clients/${v.clientId}`);
-  revalidatePath("/");
+  revalidatePath("/dashboard");
   return { ok: true, data: { id: created.id } };
 }
 
@@ -167,6 +167,6 @@ export async function archivePropertyAction(
   });
 
   revalidatePath("/properties");
-  revalidatePath("/");
+  revalidatePath("/dashboard");
   return { ok: true };
 }

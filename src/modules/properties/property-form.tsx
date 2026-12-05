@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/input";
 import { CollapsibleSection, FIDUCIARY_EASE } from "@/components/ui/motion";
 import { useToast } from "@/components/ui/toast";
+import { useSubmitLock } from "@/lib/use-submit-lock";
 import { createPropertyAction } from "./actions";
 
 const SINGLE_UNIT_TYPES = new Set([
@@ -34,37 +35,52 @@ export function PropertyForm({
   const { toast } = useToast();
   const [propertyType, setPropertyType] = useState("BLOCK_OF_FLATS");
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const { isBusy, isRedirecting, acquire, markRedirecting, release } =
+    useSubmitLock();
 
   const isSingleUnit = SINGLE_UNIT_TYPES.has(propertyType);
 
-  async function handleSubmit(formData: FormData) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!acquire()) return;
     setError(null);
-    setSaving(true);
-    const res = await createPropertyAction(formData);
-    setSaving(false);
 
-    if (!res.ok) {
-      setError(res.error);
-      return;
-    }
+    const formData = new FormData(e.currentTarget);
 
-    toast({
-      title: "Property registered",
-      description: isSingleUnit
-        ? "A default Main Premises unit was created automatically."
-        : "You can now add individual flats, shops, or offices.",
-    });
+    try {
+      const res = await createPropertyAction(formData);
 
-    if (res.data?.id) {
-      router.push(`/properties/${res.data.id}`);
-    } else {
-      router.push("/properties");
+      if (!res.ok) {
+        setError(res.error);
+        release();
+        return;
+      }
+
+      toast({
+        title: "Property registered",
+        description: isSingleUnit
+          ? "A default Main Premises unit was created automatically."
+          : "You can now add individual flats, shops, or offices.",
+      });
+
+      markRedirecting();
+      if (res.data?.id) {
+        router.push(`/properties/${res.data.id}`);
+      } else {
+        router.push("/properties");
+      }
+    } catch {
+      setError("Network error while registering property. Please try again.");
+      release();
     }
   }
 
   return (
-    <form action={handleSubmit} className="space-y-5">
+    <form onSubmit={handleSubmit} className="space-y-5">
+      <fieldset
+        disabled={isBusy}
+        className={`space-y-5 transition-opacity ${isBusy ? "opacity-75" : ""}`}
+      >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <FieldLabel htmlFor="clientId" required>
@@ -241,6 +257,7 @@ export function PropertyForm({
           </div>
         </div>
       </CollapsibleSection>
+      </fieldset>
 
       <AnimatePresence>
         {error ? (
@@ -257,11 +274,20 @@ export function PropertyForm({
       </AnimatePresence>
 
       <div className="flex items-center justify-end gap-2 border-t border-[var(--border-hairline)] pt-4">
-        <Button type="button" variant="secondary" onClick={() => router.back()}>
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={isBusy}
+          onClick={() => router.back()}
+        >
           Cancel
         </Button>
-        <Button type="submit" loading={saving}>
-          {saving ? "Saving..." : "Add property"}
+        <Button type="submit" loading={isBusy}>
+          {isRedirecting
+            ? "Opening property..."
+            : isBusy
+              ? "Saving..."
+              : "Add property"}
         </Button>
       </div>
     </form>

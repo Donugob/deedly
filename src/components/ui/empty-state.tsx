@@ -1,5 +1,5 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
+import { ActionLink } from "@/components/layout/nav-feedback";
 
 export function EmptyState({
   icon,
@@ -29,12 +29,9 @@ export function EmptyState({
       </p>
       {actionLabel && actionHref ? (
         <div className="mt-5">
-          <Link
-            href={actionHref}
-            className="inline-flex h-9.5 items-center justify-center rounded-lg bg-[var(--accent-chambers)] px-4 text-sm font-medium text-white shadow-[0_1px_2px_rgba(14,27,23,0.18)] transition-all hover:bg-[var(--accent-chambers-hover)] active:scale-[0.985]"
-          >
+          <ActionLink href={actionHref} variant="primary" size="md">
             {actionLabel}
-          </Link>
+          </ActionLink>
         </div>
       ) : null}
     </div>

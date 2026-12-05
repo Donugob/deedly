@@ -83,7 +83,7 @@ export async function logPropertyExpenseAction(
     revalidatePath("/ledger");
     revalidatePath(`/properties/${parsed.data.propertyId}`);
     revalidatePath("/remittances");
-    revalidatePath("/");
+    revalidatePath("/dashboard");
     return { ok: true, entryId: entry.id };
   } catch (err) {
     return {

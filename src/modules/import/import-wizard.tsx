@@ -8,10 +8,13 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { PendingLinkIndicator } from "@/components/layout/nav-feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { formatMinorUnits } from "@/lib/money";
+import { useSubmitLock } from "@/lib/use-submit-lock";
 import {
   commitPortfolioCsvAction,
   previewPortfolioCsvAction,
@@ -20,7 +23,9 @@ import {
 import type { CsvImportPreview } from "./parser";
 
 export function CsvImportWizard() {
-  const [isPending, startTransition] = useTransition();
+  const { toast } = useToast();
+  const { isBusy: isPending, acquire, release } = useSubmitLock();
+  const [activeOp, setActiveOp] = useState<"preview" | "commit" | null>(null);
   const [csvText, setCsvText] = useState("");
   const [fileName, setFileName] = useState<string | null>(null);
   const [preview, setPreview] = useState<CsvImportPreview | null>(null);
@@ -43,23 +48,32 @@ export function CsvImportWizard() {
     reader.readAsText(file);
   }
 
-  function handlePreview() {
+  async function handlePreview() {
+    if (!acquire()) return;
+    setActiveOp("preview");
     setError(null);
     setCommitResult(null);
-    startTransition(async () => {
+    try {
       const res = await previewPortfolioCsvAction(csvText);
       if (!res.ok) {
         setError(res.error);
         return;
       }
       setPreview(res.data);
-    });
+    } catch {
+      setError("Network error while validating CSV. Please try again.");
+    } finally {
+      setActiveOp(null);
+      release();
+    }
   }
 
-  function handleCommit() {
+  async function handleCommit() {
     if (!preview || preview.validRows.length === 0) return;
+    if (!acquire()) return;
+    setActiveOp("commit");
     setError(null);
-    startTransition(async () => {
+    try {
       const res = await commitPortfolioCsvAction(preview.validRows);
       if (!res.ok) {
         setError(res.error);
@@ -67,7 +81,16 @@ export function CsvImportWizard() {
       }
       setCommitResult(res.data);
       setPreview(null);
-    });
+      toast({
+        title: "Portfolio imported",
+        description: `Created ${res.data.clientsCreated} client(s), ${res.data.propertiesCreated} propert(ies), and ${res.data.tenanciesCreated} tenanc(ies).`,
+      });
+    } catch {
+      setError("Network error while importing portfolio. Please try again.");
+    } finally {
+      setActiveOp(null);
+      release();
+    }
   }
 
   return (
@@ -109,10 +132,13 @@ export function CsvImportWizard() {
             <Button
               type="button"
               onClick={handlePreview}
+              loading={isPending && activeOp === "preview"}
               disabled={isPending || !csvText.trim()}
             >
               <UploadSimple size={15} weight="regular" />
-              {isPending ? "Validating..." : "Run dry-run validation"}
+              {isPending && activeOp === "preview"
+                ? "Validating..."
+                : "Run dry-run validation"}
             </Button>
           </div>
 
@@ -163,9 +189,10 @@ export function CsvImportWizard() {
             <Button
               type="button"
               onClick={handleCommit}
+              loading={isPending && activeOp === "commit"}
               disabled={isPending || preview.validRows.length === 0}
             >
-              {isPending
+              {isPending && activeOp === "commit"
                 ? "Importing..."
                 : `Import ${preview.validRows.length} valid row(s)`}
             </Button>
@@ -266,18 +293,20 @@ export function CsvImportWizard() {
                   {commitResult.skippedUnits.join(", ")}
                 </p>
               ) : null}
-              <div className="flex items-center gap-3 pt-1">
+              <div className="flex items-center gap-4 pt-1">
                 <Link
                   href="/properties"
-                  className="text-xs font-semibold text-[var(--accent-chambers)] hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-chambers)] hover:underline"
                 >
                   View properties
+                  <PendingLinkIndicator />
                 </Link>
                 <Link
                   href="/tenancies"
-                  className="text-xs font-semibold text-[var(--accent-chambers)] hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-chambers)] hover:underline"
                 >
                   View tenancies
+                  <PendingLinkIndicator />
                 </Link>
               </div>
             </div>

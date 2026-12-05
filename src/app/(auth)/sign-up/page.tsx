@@ -8,34 +8,42 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FieldLabel, Input, PasswordInput } from "@/components/ui/input";
 import { signUp } from "@/lib/auth-client";
+import { useSubmitLock } from "@/lib/use-submit-lock";
 
 export default function SignUpPage() {
   const router = useRouter();
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const { isBusy, isRedirecting, acquire, markRedirecting, release } =
+    useSubmitLock();
 
   const hasMinLength = password.length >= 8;
   const hasLetterAndNumber = /[A-Za-z]/.test(password) && /\d/.test(password);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!acquire()) return;
     setError(null);
-    setLoading(true);
 
     const form = new FormData(e.currentTarget);
     const name = String(form.get("name") || "").trim();
     const email = String(form.get("email") || "").trim();
 
-    const res = await signUp.email({ name, email, password });
-    if (res.error) {
-      setLoading(false);
-      setError(res.error.message || "Unable to create account.");
-      return;
-    }
+    try {
+      const res = await signUp.email({ name, email, password });
+      if (res.error) {
+        setError(res.error.message || "Unable to create account.");
+        release();
+        return;
+      }
 
-    router.push("/onboarding");
-    router.refresh();
+      markRedirecting();
+      router.push("/onboarding");
+      router.refresh();
+    } catch {
+      setError("Network error while creating account. Please try again.");
+      release();
+    }
   }
 
   return (
@@ -49,79 +57,84 @@ export default function SignUpPage() {
       </p>
 
       <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-        <div>
-          <FieldLabel htmlFor="name" required>
-            Full name
-          </FieldLabel>
-          <Input
-            id="name"
-            name="name"
-            type="text"
-            autoComplete="name"
-            required
-            autoFocus
-            placeholder="Adaeze Okafor, Esq."
-          />
-        </div>
-
-        <div>
-          <FieldLabel htmlFor="email" required>
-            Work email
-          </FieldLabel>
-          <Input
-            id="email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            required
-            placeholder="a.okafor@chambers.ng"
-          />
-        </div>
-
-        <div>
-          <FieldLabel htmlFor="password" required>
-            Password
-          </FieldLabel>
-          {/* Placed above input so mobile keyboards never cover guidance */}
-          <div className="mb-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
-            <span
-              className={`inline-flex items-center gap-1 transition-colors ${
-                hasMinLength
-                  ? "font-medium text-[var(--status-active-fg)]"
-                  : "text-[var(--ink-muted)]"
-              }`}
-            >
-              <CheckCircle
-                size={12}
-                weight={hasMinLength ? "fill" : "regular"}
-              />
-              At least 8 characters
-            </span>
-            <span
-              className={`inline-flex items-center gap-1 transition-colors ${
-                hasLetterAndNumber
-                  ? "font-medium text-[var(--status-active-fg)]"
-                  : "text-[var(--ink-muted)]"
-              }`}
-            >
-              <CheckCircle
-                size={12}
-                weight={hasLetterAndNumber ? "fill" : "regular"}
-              />
-              Letters &amp; numbers recommended
-            </span>
+        <fieldset
+          disabled={isBusy}
+          className={`space-y-4 transition-opacity ${isBusy ? "opacity-75" : ""}`}
+        >
+          <div>
+            <FieldLabel htmlFor="name" required>
+              Full name
+            </FieldLabel>
+            <Input
+              id="name"
+              name="name"
+              type="text"
+              autoComplete="name"
+              required
+              autoFocus
+              placeholder="Adaeze Okafor, Esq."
+            />
           </div>
-          <PasswordInput
-            id="password"
-            name="password"
-            autoComplete="new-password"
-            minLength={8}
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Create a strong password"
-          />
-        </div>
+
+          <div>
+            <FieldLabel htmlFor="email" required>
+              Work email
+            </FieldLabel>
+            <Input
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              required
+              placeholder="a.okafor@chambers.ng"
+            />
+          </div>
+
+          <div>
+            <FieldLabel htmlFor="password" required>
+              Password
+            </FieldLabel>
+            {/* Placed above input so mobile keyboards never cover guidance */}
+            <div className="mb-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+              <span
+                className={`inline-flex items-center gap-1 transition-colors ${
+                  hasMinLength
+                    ? "font-medium text-[var(--status-active-fg)]"
+                    : "text-[var(--ink-muted)]"
+                }`}
+              >
+                <CheckCircle
+                  size={12}
+                  weight={hasMinLength ? "fill" : "regular"}
+                />
+                At least 8 characters
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 transition-colors ${
+                  hasLetterAndNumber
+                    ? "font-medium text-[var(--status-active-fg)]"
+                    : "text-[var(--ink-muted)]"
+                }`}
+              >
+                <CheckCircle
+                  size={12}
+                  weight={hasLetterAndNumber ? "fill" : "regular"}
+                />
+                Letters &amp; numbers recommended
+              </span>
+            </div>
+            <PasswordInput
+              id="password"
+              name="password"
+              autoComplete="new-password"
+              minLength={8}
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Create a strong password"
+            />
+          </div>
+        </fieldset>
 
         <AnimatePresence>
           {error ? (
@@ -137,8 +150,12 @@ export default function SignUpPage() {
           ) : null}
         </AnimatePresence>
 
-        <Button type="submit" loading={loading} size="lg" className="w-full">
-          {loading ? "Creating account..." : "Continue to chamber setup"}
+        <Button type="submit" loading={isBusy} size="lg" className="w-full">
+          {isRedirecting
+            ? "Preparing chamber setup..."
+            : isBusy
+              ? "Creating account..."
+              : "Continue to chamber setup"}
         </Button>
       </form>
 

@@ -22,6 +22,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { DeedlyLogo } from "@/components/brand/deedly-logo";
+import { PendingLinkIndicator } from "@/components/layout/nav-feedback";
 import { FIDUCIARY_EASE } from "@/components/ui/motion";
 import { signOut } from "@/lib/auth-client";
 import type { ChamberRole } from "@/lib/rbac";
@@ -32,7 +33,7 @@ const NAV_GROUPS = [
   {
     label: "Portfolio",
     items: [
-      { href: "/", label: "Command center", shortLabel: "Home", icon: House },
+      { href: "/dashboard", label: "Command center", shortLabel: "Home", icon: House },
       { href: "/clients", label: "Clients", shortLabel: "Clients", icon: UsersThree },
       { href: "/properties", label: "Properties", shortLabel: "Assets", icon: Buildings },
       { href: "/tenancies", label: "Tenancies", shortLabel: "Leases", icon: Key },
@@ -62,14 +63,16 @@ const NAV_GROUPS = [
 ] as const;
 
 const MOBILE_PRIMARY_TABS = [
-  { href: "/", label: "Home", icon: House },
+  { href: "/dashboard", label: "Home", icon: House },
   { href: "/properties", label: "Assets", icon: Buildings },
   { href: "/tenancies", label: "Leases", icon: Key },
   { href: "/ledger", label: "Ledger", icon: Receipt },
 ] as const;
 
 function isRouteActive(pathname: string, href: string): boolean {
-  return href === "/" ? pathname === "/" : pathname.startsWith(href);
+  return href === "/dashboard"
+    ? pathname === "/dashboard"
+    : pathname.startsWith(href);
 }
 
 export function AppShell({
@@ -120,7 +123,7 @@ export function AppShell({
       <aside className="hidden border-r border-[var(--border-hairline)] bg-[var(--surface-ledger)] md:sticky md:top-0 md:flex md:h-screen md:flex-col md:justify-between">
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="border-b border-[var(--border-hairline)] px-4 pt-4 pb-3.5">
-            <Link href="/" className="inline-block">
+            <Link href="/dashboard" className="inline-block">
               <DeedlyLogo variant="compact" />
             </Link>
             <p className="mt-1.5 truncate text-xs font-medium text-[var(--ink-secondary)]">
@@ -163,7 +166,7 @@ export function AppShell({
                             className="absolute inset-0 rounded-lg border border-[var(--border-hairline)] bg-[var(--accent-chambers-soft)]"
                           />
                         ) : null}
-                        <span className="relative z-10 flex items-center gap-2.5">
+                        <span className="relative z-10 flex w-full items-center gap-2.5">
                           <Icon
                             size={17}
                             weight={active ? "fill" : "regular"}
@@ -174,6 +177,7 @@ export function AppShell({
                             }
                           />
                           <span>{item.label}</span>
+                          <PendingLinkIndicator />
                         </span>
                       </Link>
                     );
@@ -224,7 +228,7 @@ export function AppShell({
       <div className="flex min-h-screen flex-col pb-20 md:pb-0">
         {/* Mobile Sticky Header */}
         <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] bg-[var(--surface-ledger)]/95 px-4 py-2.5 backdrop-blur-md md:hidden">
-          <Link href="/" className="flex min-w-0 items-center gap-2.5">
+          <Link href="/dashboard" className="flex min-w-0 items-center gap-2.5">
             <DeedlyLogo variant="mark" />
             <div className="min-w-0">
               <p className="font-display text-base leading-none font-semibold text-[var(--accent-chambers)]">
@@ -280,6 +284,7 @@ export function AppShell({
               ) : null}
               <Icon size={20} weight={active ? "fill" : "regular"} />
               <span>{item.label}</span>
+              <PendingLinkIndicator showInlineSpinner={false} />
             </Link>
           );
         })}
@@ -373,6 +378,7 @@ export function AppShell({
                                 weight={active ? "fill" : "regular"}
                               />
                               <span>{item.label}</span>
+                              <PendingLinkIndicator />
                             </Link>
                           );
                         })}

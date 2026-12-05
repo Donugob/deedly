@@ -3,10 +3,11 @@
 import { WarningCircle } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CurrencyInput, FieldLabel, Input, Select } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
+import { useSubmitLock } from "@/lib/use-submit-lock";
 import { logPropertyExpenseAction } from "./expense-actions";
 
 export function LogExpenseForm({
@@ -23,16 +24,22 @@ export function LogExpenseForm({
   const router = useRouter();
   const { toast } = useToast();
   const formRef = useRef<HTMLFormElement>(null);
-  const [isPending, startTransition] = useTransition();
+  const { isBusy, acquire, release } = useSubmitLock();
   const [amountMajor, setAmountMajor] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  function handleSubmit(formData: FormData) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!acquire()) return;
     setError(null);
-    startTransition(async () => {
+
+    const formData = new FormData(e.currentTarget);
+
+    try {
       const res = await logPropertyExpenseAction(formData);
       if (!res.ok) {
         setError(res.error);
+        release();
         return;
       }
       formRef.current?.reset();
@@ -42,12 +49,16 @@ export function LogExpenseForm({
         description:
           "Deducted from Landlord Trust and queued for the next client remittance.",
       });
+      release();
       router.refresh();
-    });
+    } catch {
+      setError("Network error while recording expense. Please try again.");
+      release();
+    }
   }
 
   return (
-    <form ref={formRef} action={handleSubmit} className="space-y-4">
+    <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
       <AnimatePresence>
         {error ? (
           <motion.div
@@ -62,6 +73,10 @@ export function LogExpenseForm({
         ) : null}
       </AnimatePresence>
 
+      <fieldset
+        disabled={isBusy}
+        className={`space-y-4 transition-opacity ${isBusy ? "opacity-75" : ""}`}
+      >
       <div className="grid gap-4 sm:grid-cols-3">
         {defaultPropertyId ? (
           <input type="hidden" name="propertyId" value={defaultPropertyId} />
@@ -155,10 +170,11 @@ export function LogExpenseForm({
           />
         </div>
       </div>
+      </fieldset>
 
       <div className="flex justify-end">
-        <Button type="submit" loading={isPending}>
-          {isPending ? "Recording expense..." : "Record expense deduction"}
+        <Button type="submit" loading={isBusy}>
+          {isBusy ? "Recording expense..." : "Record expense deduction"}
         </Button>
       </div>
     </form>

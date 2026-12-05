@@ -91,7 +91,7 @@ export async function createUnitAction(
 
     revalidatePath(`/properties/${v.propertyId}`);
     revalidatePath("/properties");
-    revalidatePath("/");
+    revalidatePath("/dashboard");
     return { ok: true, data: { id: created.id } };
   } catch (err) {
     const msg = err instanceof Error ? err.message : "";

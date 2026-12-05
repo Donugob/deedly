@@ -27,6 +27,7 @@ import {
   type TenancyType,
 } from "@/lib/dates";
 import { formatMinorUnits, parseMajorToMinor } from "@/lib/money";
+import { useSubmitLock } from "@/lib/use-submit-lock";
 import { assignTenancyAction } from "./actions";
 
 export interface VacantUnitOption {
@@ -60,7 +61,8 @@ export function AssignTenancyForm({
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [direction, setDirection] = useState<1 | -1>(1);
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const { isBusy, isRedirecting, acquire, markRedirecting, release } =
+    useSubmitLock();
 
   // Controlled state across all 3 wizard steps
   const [unitId, setUnitId] = useState(initialUnit?.id ?? "");
@@ -157,8 +159,8 @@ export function AssignTenancyForm({
       return;
     }
 
+    if (!acquire()) return;
     setError(null);
-    setSaving(true);
 
     const formData = new FormData();
     formData.set("unitId", unitId);
@@ -183,23 +185,29 @@ export function AssignTenancyForm({
     formData.set("agencyFee", agencyFee);
     formData.set("legalFee", legalFee);
 
-    const res = await assignTenancyAction(formData);
-    setSaving(false);
+    try {
+      const res = await assignTenancyAction(formData);
 
-    if (!res.ok) {
-      setError(res.error);
-      return;
-    }
+      if (!res.ok) {
+        setError(res.error);
+        release();
+        return;
+      }
 
-    toast({
-      title: "Tenancy assigned",
-      description: `${tenantFullName.trim()} is now active in ${selectedUnit?.unitLabel ?? "unit"}.`,
-    });
+      toast({
+        title: "Tenancy assigned",
+        description: `${tenantFullName.trim()} is now active in ${selectedUnit?.unitLabel ?? "unit"}.`,
+      });
 
-    if (res.data?.tenancyId) {
-      router.push(`/tenancies/${res.data.tenancyId}`);
-    } else {
-      router.push("/tenancies");
+      markRedirecting();
+      if (res.data?.tenancyId) {
+        router.push(`/tenancies/${res.data.tenancyId}`);
+      } else {
+        router.push("/tenancies");
+      }
+    } catch {
+      setError("Network error while assigning tenancy. Please try again.");
+      release();
     }
   }
 
@@ -240,7 +248,7 @@ export function AssignTenancyForm({
                   onClick={() => {
                     if (item.id < step) goToStep(item.id);
                   }}
-                  disabled={item.id > step}
+                  disabled={item.id > step || isBusy}
                   className={`flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors ${
                     isActive
                       ? "border-[var(--accent-chambers)] bg-[var(--accent-chambers-soft)] text-[var(--accent-chambers)]"
@@ -264,6 +272,10 @@ export function AssignTenancyForm({
         </ol>
       </nav>
 
+      <fieldset
+        disabled={isBusy}
+        className={`transition-opacity ${isBusy ? "opacity-75" : ""}`}
+      >
       <WizardStepTransition stepKey={step} direction={direction}>
         {/* STEP 1: Unit & Lease Terms */}
         {step === 1 ? (
@@ -640,6 +652,7 @@ export function AssignTenancyForm({
           </div>
         ) : null}
       </WizardStepTransition>
+      </fieldset>
 
       <AnimatePresence>
         {error ? (
@@ -661,7 +674,7 @@ export function AssignTenancyForm({
           <Button
             type="button"
             variant="secondary"
-            disabled={saving}
+            disabled={isBusy}
             onClick={() => goToStep(step === 3 ? 2 : 1)}
           >
             <ArrowLeft size={15} weight="regular" />
@@ -671,6 +684,7 @@ export function AssignTenancyForm({
           <Button
             type="button"
             variant="secondary"
+            disabled={isBusy}
             onClick={() => router.back()}
           >
             Cancel
@@ -678,13 +692,17 @@ export function AssignTenancyForm({
         )}
 
         {step < 3 ? (
-          <Button type="button" onClick={handleNext}>
+          <Button type="button" disabled={isBusy} onClick={handleNext}>
             Continue
             <ArrowRight size={15} weight="regular" />
           </Button>
         ) : (
-          <Button type="submit" loading={saving}>
-            {saving ? "Assigning..." : "Assign tenant and open cycle"}
+          <Button type="submit" loading={isBusy}>
+            {isRedirecting
+              ? "Opening tenancy file..."
+              : isBusy
+                ? "Assigning..."
+                : "Assign tenant and open cycle"}
           </Button>
         )}
       </div>

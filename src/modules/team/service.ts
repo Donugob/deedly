@@ -143,9 +143,9 @@ export async function addChamberMember(
       subject: `[Deedly] You have been added to ${chamber.name}`,
       html: `
         <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#0f172a;max-width:560px;">
-          <h2 style="margin:0 0 8px;font-size:18px;color:#1b365d;">Welcome to ${escapeHtml(chamber.name)} on Deedly</h2>
+          <h2 style="margin:0 0 8px;font-size:18px;color:#113a2f;">Welcome to ${escapeHtml(chamber.name)} on Deedly</h2>
           <p style="font-size:14px;color:#334155;">You have been assigned the role of <strong>${escapeHtml(input.role)}</strong> in ${escapeHtml(chamber.name)}.</p>
-          <p style="font-size:14px;color:#334155;">Sign in at <a href="${escapeHtml(appUrl)}/sign-in" style="color:#1b365d;font-weight:600;">${escapeHtml(appUrl)}/sign-in</a> using this email address.</p>
+          <p style="font-size:14px;color:#334155;">Sign in at <a href="${escapeHtml(appUrl)}/sign-in" style="color:#113a2f;font-weight:600;">${escapeHtml(appUrl)}/sign-in</a> using this email address.</p>
         </div>
       `,
       text: `You have been assigned the role of ${input.role} in ${chamber.name} on Deedly. Sign in at ${appUrl}/sign-in.`,
