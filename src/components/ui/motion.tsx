@@ -67,6 +67,7 @@ export function CollapsibleSection({
   description,
   badge,
   defaultOpen = false,
+  keepMounted = false,
   className,
   children,
 }: {
@@ -74,6 +75,7 @@ export function CollapsibleSection({
   description?: string;
   badge?: string;
   defaultOpen?: boolean;
+  keepMounted?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -122,22 +124,38 @@ export function CollapsibleSection({
         />
       </button>
 
-      <AnimatePresence initial={false}>
-        {open ? (
-          <motion.div
-            id={contentId}
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.22, ease: FIDUCIARY_EASE }}
-            className="overflow-hidden"
-          >
-            <div className="border-t border-[var(--border-hairline)] px-4 py-4">
-              {children}
-            </div>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+      {keepMounted ? (
+        <motion.div
+          id={contentId}
+          initial={false}
+          animate={{ height: open ? "auto" : 0, opacity: open ? 1 : 0 }}
+          transition={{ duration: 0.22, ease: FIDUCIARY_EASE }}
+          aria-hidden={!open}
+          inert={!open}
+          className="overflow-hidden"
+        >
+          <div className="border-t border-[var(--border-hairline)] px-4 py-4">
+            {children}
+          </div>
+        </motion.div>
+      ) : (
+        <AnimatePresence initial={false}>
+          {open ? (
+            <motion.div
+              id={contentId}
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.22, ease: FIDUCIARY_EASE }}
+              className="overflow-hidden"
+            >
+              <div className="border-t border-[var(--border-hairline)] px-4 py-4">
+                {children}
+              </div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      )}
     </div>
   );
 }

@@ -44,6 +44,7 @@ export function Button({
   className,
   variant,
   size,
+  type = "button",
   loading = false,
   disabled,
   children,
@@ -51,6 +52,7 @@ export function Button({
 }: ButtonProps) {
   return (
     <button
+      type={type}
       className={cn(buttonVariants({ variant, size }), className)}
       disabled={disabled || loading}
       aria-busy={loading || undefined}

@@ -212,6 +212,7 @@ export function PropertyForm({
         title="Title instrument, survey plan & notes"
         description="C of O / Deed of Assignment details, registration particulars, and Power of Attorney notes."
         badge="Optional"
+        keepMounted
       >
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

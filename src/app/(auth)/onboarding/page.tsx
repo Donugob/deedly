@@ -228,7 +228,20 @@ export default function OnboardingPage() {
         </nav>
       </div>
 
-      <form onSubmit={handleFinalSubmit} className="space-y-4">
+      <form
+        onSubmit={handleFinalSubmit}
+        onKeyDown={(e) => {
+          if (
+            e.key === "Enter" &&
+            step < 3 &&
+            e.target instanceof HTMLInputElement
+          ) {
+            e.preventDefault();
+            handleNext();
+          }
+        }}
+        className="space-y-4"
+      >
         <fieldset
           disabled={isBusy}
           className={`transition-opacity ${isBusy ? "opacity-75" : ""}`}
@@ -509,12 +522,20 @@ export default function OnboardingPage() {
           )}
 
           {step < 3 ? (
-            <Button type="button" onClick={handleNext} disabled={isBusy}>
+            <Button
+              key="wizard-next"
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                handleNext();
+              }}
+              disabled={isBusy}
+            >
               Continue
               <ArrowRight size={15} weight="regular" />
             </Button>
           ) : (
-            <Button type="submit" loading={isBusy}>
+            <Button key="wizard-submit" type="submit" loading={isBusy}>
               {isRedirecting
                 ? "Opening workspace..."
                 : isBusy

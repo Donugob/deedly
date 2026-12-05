@@ -224,7 +224,20 @@ export function AssignTenancyForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form
+      onSubmit={handleSubmit}
+      onKeyDown={(e) => {
+        if (
+          e.key === "Enter" &&
+          step < 3 &&
+          e.target instanceof HTMLInputElement
+        ) {
+          e.preventDefault();
+          handleNext();
+        }
+      }}
+      className="space-y-6"
+    >
       {/* Animated 3-Step Progress Tracker */}
       <nav aria-label="Assign tenancy steps">
         <div className="mb-3 h-1 overflow-hidden rounded-full bg-[var(--surface-subtle)]">
@@ -692,12 +705,20 @@ export function AssignTenancyForm({
         )}
 
         {step < 3 ? (
-          <Button type="button" disabled={isBusy} onClick={handleNext}>
+          <Button
+            key="wizard-next"
+            type="button"
+            disabled={isBusy}
+            onClick={(e) => {
+              e.preventDefault();
+              handleNext();
+            }}
+          >
             Continue
             <ArrowRight size={15} weight="regular" />
           </Button>
         ) : (
-          <Button type="submit" loading={isBusy}>
+          <Button key="wizard-submit" type="submit" loading={isBusy}>
             {isRedirecting
               ? "Opening tenancy file..."
               : isBusy

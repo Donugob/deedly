@@ -194,6 +194,7 @@ export function ClientForm({ defaultCurrency, initial }: ClientFormProps) {
         description="Printed on Client Remittance Statements for bank settlements."
         badge="Optional"
         defaultOpen={hasBankDetails}
+        keepMounted
       >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div>
@@ -232,6 +233,7 @@ export function ClientForm({ defaultCurrency, initial }: ClientFormProps) {
         description="Secondary phone, formal notice address, and diaspora or retainer instructions."
         badge="Optional"
         defaultOpen={hasNotesOrAddress}
+        keepMounted
       >
         <div className="space-y-4">
           <div>
