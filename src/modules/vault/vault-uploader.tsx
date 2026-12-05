@@ -1,9 +1,11 @@
 "use client";
 
 import {
+  CheckCircle,
   CloudArrowUp,
   FilePdf,
   LockKey,
+  Plus,
   WarningCircle,
 } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
@@ -11,6 +13,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FieldLabel, Select } from "@/components/ui/input";
+import { FIDUCIARY_EASE } from "@/components/ui/motion";
 import { useToast } from "@/components/ui/toast";
 import type { UploadAuthParams } from "@/lib/storage";
 import { useSubmitLock } from "@/lib/use-submit-lock";
@@ -68,6 +71,10 @@ export function VaultUploader({
   const [dragging, setDragging] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [uploadedDoc, setUploadedDoc] = useState<{
+    fileName: string;
+    categoryLabel: string;
+  } | null>(null);
 
   function acceptFile(candidate: File | null) {
     setError(null);
@@ -160,8 +167,12 @@ export function VaultUploader({
       }
 
       const uploadedName = file.name;
+      const categoryLabel =
+        CATEGORY_OPTIONS.find((opt) => opt.value === category)?.label ??
+        category;
       setFile(null);
       setStatusMsg(null);
+      setUploadedDoc({ fileName: uploadedName, categoryLabel });
       toast({
         title: "Document vaulted privately",
         description: `${uploadedName} is encrypted and protected with 90-second signed access.`,
@@ -176,7 +187,57 @@ export function VaultUploader({
   }
 
   return (
-    <form onSubmit={handleUpload} className="space-y-4">
+    <AnimatePresence mode="wait" initial={false}>
+      {uploadedDoc ? (
+        <motion.div
+          key="vault-uploaded"
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2, ease: FIDUCIARY_EASE }}
+          className="rounded-xl border border-[var(--status-active-border)] bg-[var(--status-active-bg)] p-4"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <CheckCircle
+                size={19}
+                weight="fill"
+                className="mt-0.5 shrink-0 text-[var(--status-active-fg)]"
+              />
+              <div>
+                <p className="text-sm font-semibold text-[var(--status-active-fg)]">
+                  Document vaulted privately
+                </p>
+                <p className="mt-0.5 text-xs font-medium text-[var(--ink-primary)]">
+                  {uploadedDoc.fileName} · {uploadedDoc.categoryLabel}
+                </p>
+                <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
+                  Stored privately with SHA-256 integrity hash and 90-second
+                  signed download links.
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setUploadedDoc(null)}
+            >
+              <Plus size={14} weight="bold" />
+              Upload another document
+            </Button>
+          </div>
+        </motion.div>
+      ) : (
+        <motion.form
+          key="vault-form"
+          onSubmit={handleUpload}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2, ease: FIDUCIARY_EASE }}
+          className="space-y-4"
+        >
       <AnimatePresence>
         {error ? (
           <motion.div
@@ -310,6 +371,8 @@ export function VaultUploader({
           {isPending ? "Uploading..." : "Upload to private vault"}
         </Button>
       </div>
-    </form>
+        </motion.form>
+      )}
+    </AnimatePresence>
   );
 }

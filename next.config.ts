@@ -26,6 +26,11 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["@react-pdf/renderer", "imagekit"],
+  outputFileTracingIncludes: {
+    "/api/receipts/[entryId]/pdf": ["./src/pdf/fonts/**/*"],
+    "/api/remittances/[remittanceId]/pdf": ["./src/pdf/fonts/**/*"],
+    "/api/notices/[noticeId]/pdf": ["./src/pdf/fonts/**/*"],
+  },
   experimental: {
     optimizePackageImports: ["@phosphor-icons/react"],
   },

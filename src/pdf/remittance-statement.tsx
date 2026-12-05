@@ -1,16 +1,19 @@
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { ensurePdfFontsRegistered, PDF_FONT_FAMILY } from "./fonts";
 import {
   type ChamberLetterheadInfo,
   PdfFooter,
   PdfLetterhead,
 } from "./letterhead";
 
+ensurePdfFontsRegistered();
+
 const styles = StyleSheet.create({
   page: {
     paddingTop: 36,
     paddingBottom: 56,
     paddingHorizontal: 40,
-    fontFamily: "Helvetica",
+    fontFamily: PDF_FONT_FAMILY,
     fontSize: 9.5,
     color: "#0F172A",
   },
@@ -22,7 +25,8 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 13,
-    fontFamily: "Helvetica-Bold",
+    fontFamily: PDF_FONT_FAMILY,
+    fontWeight: 700,
     color: "#113A2F",
     letterSpacing: 0.4,
   },
@@ -33,7 +37,8 @@ const styles = StyleSheet.create({
   },
   stmtNumber: {
     fontSize: 10.5,
-    fontFamily: "Helvetica-Bold",
+    fontFamily: PDF_FONT_FAMILY,
+    fontWeight: 700,
     color: "#0F172A",
   },
   clientBox: {
@@ -56,7 +61,8 @@ const styles = StyleSheet.create({
   },
   boxValue: {
     fontSize: 9.5,
-    fontFamily: "Helvetica-Bold",
+    fontFamily: PDF_FONT_FAMILY,
+    fontWeight: 700,
     color: "#0F172A",
   },
   boxSub: {
@@ -71,7 +77,8 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 8,
     fontSize: 8,
-    fontFamily: "Helvetica-Bold",
+    fontFamily: PDF_FONT_FAMILY,
+    fontWeight: 700,
   },
   tableRow: {
     flexDirection: "row",
@@ -114,17 +121,20 @@ const styles = StyleSheet.create({
   },
   summaryValue: {
     fontSize: 9.5,
-    fontFamily: "Helvetica-Bold",
+    fontFamily: PDF_FONT_FAMILY,
+    fontWeight: 700,
     color: "#0F172A",
   },
   netLabel: {
     fontSize: 10,
-    fontFamily: "Helvetica-Bold",
+    fontFamily: PDF_FONT_FAMILY,
+    fontWeight: 700,
     color: "#113A2F",
   },
   netValue: {
     fontSize: 11,
-    fontFamily: "Helvetica-Bold",
+    fontFamily: PDF_FONT_FAMILY,
+    fontWeight: 700,
     color: "#113A2F",
   },
   wordsBox: {
@@ -190,6 +200,7 @@ export interface RemittanceStatementPdfProps {
 }
 
 export function RemittanceStatementDocument(props: RemittanceStatementPdfProps) {
+  ensurePdfFontsRegistered();
   return (
     <Document
       title={`Remittance Statement ${props.statementNumber}`}
@@ -249,7 +260,7 @@ export function RemittanceStatementDocument(props: RemittanceStatementPdfProps) 
           <View key={`${item.date}-${idx}`} style={styles.tableRow}>
             <Text style={styles.colDate}>{item.date}</Text>
             <View style={styles.colParticulars}>
-              <Text style={{ fontFamily: "Helvetica-Bold", color: "#0F172A" }}>
+              <Text style={{ fontFamily: PDF_FONT_FAMILY, fontWeight: 700, color: "#0F172A" }}>
                 {item.propertyTitle}
                 {item.unitLabel ? ` — ${item.unitLabel}` : ""}
               </Text>
@@ -287,12 +298,12 @@ export function RemittanceStatementDocument(props: RemittanceStatementPdfProps) 
 
         <View style={styles.wordsBox}>
           <Text>
-            <Text style={{ fontFamily: "Helvetica-Bold" }}>Amount in words: </Text>
+            <Text style={{ fontFamily: PDF_FONT_FAMILY, fontWeight: 700 }}>Amount in words: </Text>
             {props.netPayoutInWords}
           </Text>
           {props.notes ? (
             <Text style={{ marginTop: 4 }}>
-              <Text style={{ fontFamily: "Helvetica-Bold" }}>Notes: </Text>
+              <Text style={{ fontFamily: PDF_FONT_FAMILY, fontWeight: 700 }}>Notes: </Text>
               {props.notes}
             </Text>
           ) : null}

@@ -1,6 +1,6 @@
 "use client";
 
-import { WarningCircle } from "@phosphor-icons/react";
+import { CheckCircle, WarningCircle } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -31,12 +31,14 @@ export function ChamberSettingsForm({
 }) {
   const { toast } = useToast();
   const [error, setError] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState(false);
   const { isBusy, acquire, release } = useSubmitLock();
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (readOnly || !acquire()) return;
     setError(null);
+    setSavedNotice(false);
 
     const formData = new FormData(e.currentTarget);
 
@@ -49,6 +51,7 @@ export function ChamberSettingsForm({
         return;
       }
 
+      setSavedNotice(true);
       toast({
         title: "Chamber settings saved",
         description:
@@ -64,7 +67,13 @@ export function ChamberSettingsForm({
   const disabled = readOnly || isBusy;
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form
+      onSubmit={handleSubmit}
+      onChange={() => {
+        if (savedNotice) setSavedNotice(false);
+      }}
+      className="space-y-6"
+    >
       <div className={`space-y-6 transition-opacity ${isBusy ? "opacity-75" : ""}`}>
       {/* Group 1: Chamber Identity */}
       <fieldset disabled={disabled} className="space-y-4">
@@ -264,7 +273,20 @@ export function ChamberSettingsForm({
       </AnimatePresence>
 
       {!readOnly ? (
-        <div className="flex justify-end border-t border-[var(--border-hairline)] pt-4">
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[var(--border-hairline)] pt-4">
+          <AnimatePresence>
+            {savedNotice ? (
+              <motion.span
+                initial={{ opacity: 0, x: 4 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0 }}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--status-active-fg)]"
+              >
+                <CheckCircle size={15} weight="fill" />
+                Saved just now
+              </motion.span>
+            ) : null}
+          </AnimatePresence>
           <Button type="submit" loading={isBusy}>
             {isBusy ? "Saving..." : "Save chamber settings"}
           </Button>

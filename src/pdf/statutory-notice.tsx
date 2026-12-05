@@ -1,12 +1,15 @@
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { ensurePdfFontsRegistered, PDF_FONT_FAMILY } from "./fonts";
 import { PdfFooter, PdfLetterhead, type ChamberLetterheadInfo } from "./letterhead";
+
+ensurePdfFontsRegistered();
 
 const styles = StyleSheet.create({
   page: {
     paddingTop: 36,
     paddingBottom: 64,
     paddingHorizontal: 44,
-    fontFamily: "Helvetica",
+    fontFamily: PDF_FONT_FAMILY,
     fontSize: 10.5,
     lineHeight: 1.5,
     color: "#0F172A",
@@ -92,6 +95,7 @@ function getNoticeHeading(type: StatutoryNoticePdfProps["noticeType"]): string {
 }
 
 export function StatutoryNoticeDocument(props: StatutoryNoticePdfProps) {
+  ensurePdfFontsRegistered();
   const heading = getNoticeHeading(props.noticeType);
   const premises = `${props.unitLabel}, ${props.propertyTitle}, situate at ${props.propertyAddress}`;
 

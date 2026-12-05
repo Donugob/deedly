@@ -1,4 +1,7 @@
 import { StyleSheet, Text, View } from "@react-pdf/renderer";
+import { ensurePdfFontsRegistered, PDF_FONT_FAMILY } from "./fonts";
+
+ensurePdfFontsRegistered();
 
 const styles = StyleSheet.create({
   header: {
@@ -13,6 +16,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   firmName: {
+    fontFamily: PDF_FONT_FAMILY,
     fontSize: 16,
     fontWeight: 700,
     color: "#113A2F",

@@ -1,12 +1,15 @@
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { ensurePdfFontsRegistered, PDF_FONT_FAMILY } from "./fonts";
 import { PdfFooter, PdfLetterhead, type ChamberLetterheadInfo } from "./letterhead";
+
+ensurePdfFontsRegistered();
 
 const styles = StyleSheet.create({
   page: {
     paddingTop: 36,
     paddingBottom: 64,
     paddingHorizontal: 40,
-    fontFamily: "Helvetica",
+    fontFamily: PDF_FONT_FAMILY,
     fontSize: 10,
     color: "#0F172A",
     backgroundColor: "#FFFFFF",
@@ -124,6 +127,7 @@ export interface RentReceiptPdfProps {
 }
 
 export function RentReceiptDocument(props: RentReceiptPdfProps) {
+  ensurePdfFontsRegistered();
   const periodText =
     props.periodStart && props.periodEnd
       ? `${props.periodStart} to ${props.periodEnd}`

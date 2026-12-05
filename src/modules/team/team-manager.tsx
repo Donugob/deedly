@@ -1,13 +1,13 @@
 "use client";
 
-import { UserPlus, WarningCircle } from "@phosphor-icons/react";
+import { CheckCircle, Plus, UserPlus, WarningCircle } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldLabel, Input, Select } from "@/components/ui/input";
-import { ConfirmDialog } from "@/components/ui/motion";
+import { ConfirmDialog, FIDUCIARY_EASE } from "@/components/ui/motion";
 import { useToast } from "@/components/ui/toast";
 import { CHAMBER_ROLES, type ChamberRole } from "@/lib/rbac";
 import { useSubmitLock } from "@/lib/use-submit-lock";
@@ -41,6 +41,11 @@ export function TeamManager({
   const formRef = useRef<HTMLFormElement>(null);
   const { isBusy: isPending, acquire, release } = useSubmitLock();
   const [error, setError] = useState<string | null>(null);
+  const [addedMember, setAddedMember] = useState<{
+    fullName: string;
+    email: string;
+    role: string;
+  } | null>(null);
   const [deactivatingTarget, setDeactivatingTarget] =
     useState<TeamMemberRow | null>(null);
 
@@ -49,6 +54,9 @@ export function TeamManager({
     if (!acquire()) return;
     setError(null);
     const formData = new FormData(e.currentTarget);
+    const name = String(formData.get("fullName") || "Team member").trim();
+    const email = String(formData.get("email") || "").trim();
+    const role = String(formData.get("role") || "ASSOCIATE");
     try {
       const res = await addMemberAction(formData);
       if (!res.ok) {
@@ -56,8 +64,8 @@ export function TeamManager({
         release();
         return;
       }
-      const name = String(formData.get("fullName") || "Team member");
       formRef.current?.reset();
+      setAddedMember({ fullName: name, email, role });
       toast({
         title: `${name} added to chamber`,
         description: "Role assigned and welcome instructions dispatched.",
@@ -148,57 +156,105 @@ export function TeamManager({
             />
             Add chamber member
           </h2>
-          <form ref={formRef} onSubmit={handleAdd}>
-            <fieldset
-              disabled={isPending}
-              className={`grid gap-4 transition-opacity sm:grid-cols-4 ${isPending ? "opacity-75" : ""}`}
-            >
-            <div>
-              <FieldLabel htmlFor="tm-name" required>
-                Full name
-              </FieldLabel>
-              <Input
-                id="tm-name"
-                name="fullName"
-                placeholder="Barr. Tunde Bakare"
-                required
-              />
-            </div>
-            <div>
-              <FieldLabel htmlFor="tm-email" required>
-                Work email
-              </FieldLabel>
-              <Input
-                id="tm-email"
-                name="email"
-                type="email"
-                placeholder="tunde@chambers.ng"
-                required
-              />
-            </div>
-            <div>
-              <FieldLabel htmlFor="tm-role" required>
-                RBAC role
-              </FieldLabel>
-              <Select id="tm-role" name="role" defaultValue="ASSOCIATE">
-                {CHAMBER_ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {r.charAt(0) + r.slice(1).toLowerCase()}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="flex items-end">
-              <Button
-                type="submit"
-                loading={isPending}
-                className="h-10 w-full"
+          <AnimatePresence mode="wait" initial={false}>
+            {addedMember ? (
+              <motion.div
+                key="member-added"
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.2, ease: FIDUCIARY_EASE }}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--status-active-border)] bg-[var(--status-active-bg)] px-4 py-3"
               >
-                {isPending ? "Adding..." : "Add member"}
-              </Button>
-            </div>
-            </fieldset>
-          </form>
+                <div className="flex items-start gap-2.5">
+                  <CheckCircle
+                    size={18}
+                    weight="fill"
+                    className="mt-0.5 shrink-0 text-[var(--status-active-fg)]"
+                  />
+                  <div>
+                    <p className="text-sm font-semibold text-[var(--status-active-fg)]">
+                      {addedMember.fullName} added to chamber
+                    </p>
+                    <p className="text-xs text-[var(--ink-secondary)]">
+                      {addedMember.email} · Role:{" "}
+                      {addedMember.role.charAt(0) +
+                        addedMember.role.slice(1).toLowerCase()}
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setAddedMember(null)}
+                >
+                  <Plus size={14} weight="bold" />
+                  Add another member
+                </Button>
+              </motion.div>
+            ) : (
+              <motion.form
+                key="member-form"
+                ref={formRef}
+                onSubmit={handleAdd}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.2, ease: FIDUCIARY_EASE }}
+              >
+                <fieldset
+                  disabled={isPending}
+                  className={`grid gap-4 transition-opacity sm:grid-cols-4 ${isPending ? "opacity-75" : ""}`}
+                >
+                  <div>
+                    <FieldLabel htmlFor="tm-name" required>
+                      Full name
+                    </FieldLabel>
+                    <Input
+                      id="tm-name"
+                      name="fullName"
+                      placeholder="Barr. Tunde Bakare"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <FieldLabel htmlFor="tm-email" required>
+                      Work email
+                    </FieldLabel>
+                    <Input
+                      id="tm-email"
+                      name="email"
+                      type="email"
+                      placeholder="tunde@chambers.ng"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <FieldLabel htmlFor="tm-role" required>
+                      RBAC role
+                    </FieldLabel>
+                    <Select id="tm-role" name="role" defaultValue="ASSOCIATE">
+                      {CHAMBER_ROLES.map((r) => (
+                        <option key={r} value={r}>
+                          {r.charAt(0) + r.slice(1).toLowerCase()}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                  <div className="flex items-end">
+                    <Button
+                      type="submit"
+                      loading={isPending}
+                      className="h-10 w-full"
+                    >
+                      {isPending ? "Adding..." : "Add member"}
+                    </Button>
+                  </div>
+                </fieldset>
+              </motion.form>
+            )}
+          </AnimatePresence>
         </section>
       ) : null}
 

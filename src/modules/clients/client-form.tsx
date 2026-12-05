@@ -1,6 +1,6 @@
 "use client";
 
-import { WarningCircle } from "@phosphor-icons/react";
+import { CheckCircle, WarningCircle } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -34,6 +34,7 @@ export function ClientForm({ defaultCurrency, initial }: ClientFormProps) {
   const router = useRouter();
   const { toast } = useToast();
   const [error, setError] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState(false);
   const { isBusy, isRedirecting, acquire, markRedirecting, release } =
     useSubmitLock();
 
@@ -48,6 +49,7 @@ export function ClientForm({ defaultCurrency, initial }: ClientFormProps) {
     e.preventDefault();
     if (!acquire()) return;
     setError(null);
+    setSavedNotice(false);
 
     const formData = new FormData(e.currentTarget);
 
@@ -73,6 +75,7 @@ export function ClientForm({ defaultCurrency, initial }: ClientFormProps) {
         markRedirecting();
         router.push(`/clients/${res.data.id}`);
       } else {
+        setSavedNotice(true);
         release();
         router.refresh();
       }
@@ -83,7 +86,13 @@ export function ClientForm({ defaultCurrency, initial }: ClientFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
+    <form
+      onSubmit={handleSubmit}
+      onChange={() => {
+        if (savedNotice) setSavedNotice(false);
+      }}
+      className="space-y-5"
+    >
       <fieldset
         disabled={isBusy}
         className={`space-y-5 transition-opacity ${isBusy ? "opacity-75" : ""}`}
@@ -283,7 +292,20 @@ export function ClientForm({ defaultCurrency, initial }: ClientFormProps) {
         ) : null}
       </AnimatePresence>
 
-      <div className="flex items-center justify-end gap-2 border-t border-[var(--border-hairline)] pt-4">
+      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[var(--border-hairline)] pt-4">
+        <AnimatePresence>
+          {savedNotice ? (
+            <motion.span
+              initial={{ opacity: 0, x: 4 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0 }}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--status-active-fg)]"
+            >
+              <CheckCircle size={15} weight="fill" />
+              Changes saved
+            </motion.span>
+          ) : null}
+        </AnimatePresence>
         <Button
           type="button"
           variant="secondary"

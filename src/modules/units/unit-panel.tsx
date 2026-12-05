@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, WarningCircle } from "@phosphor-icons/react";
+import { CheckCircle, Plus, WarningCircle } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -38,7 +38,9 @@ export function UnitPanel({
   const router = useRouter();
   const { toast } = useToast();
   const formRef = useRef<HTMLFormElement>(null);
+  const labelInputRef = useRef<HTMLInputElement>(null);
   const [rentInput, setRentInput] = useState("");
+  const [lastAddedLabel, setLastAddedLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [updatingUnitId, setUpdatingUnitId] = useState<string | null>(null);
   const { isBusy, acquire, release } = useSubmitLock();
@@ -58,15 +60,17 @@ export function UnitPanel({
         release();
         return;
       }
-      const label = String(formData.get("unitLabel") || "Unit");
+      const label = String(formData.get("unitLabel") || "Unit").trim();
       formRef.current?.reset();
       setRentInput("");
+      setLastAddedLabel(label);
       toast({
         title: `${label} added`,
         description: "Ready to assign a tenant whenever vacant.",
       });
       release();
       router.refresh();
+      requestAnimationFrame(() => labelInputRef.current?.focus());
     } catch {
       setError("Network error while adding unit. Please try again.");
       release();
@@ -294,6 +298,22 @@ export function UnitPanel({
           <h3 className="mb-3.5 text-sm font-semibold text-[var(--ink-primary)]">
             Add rentable unit
           </h3>
+          <AnimatePresence>
+            {lastAddedLabel ? (
+              <motion.div
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                className="mb-3.5 flex items-center gap-2 rounded-lg border border-[var(--status-active-border)] bg-[var(--status-active-bg)] px-3 py-2 text-xs font-medium text-[var(--status-active-fg)]"
+              >
+                <CheckCircle size={15} weight="fill" className="shrink-0" />
+                <span>
+                  Added <strong>{lastAddedLabel}</strong> — add another unit
+                  below or assign a tenant in the list above.
+                </span>
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
           <form
             ref={formRef}
             onSubmit={handleAddUnit}
@@ -308,6 +328,7 @@ export function UnitPanel({
                   Unit label
                 </FieldLabel>
                 <Input
+                  ref={labelInputRef}
                   id="unitLabel"
                   name="unitLabel"
                   required

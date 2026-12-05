@@ -151,15 +151,30 @@ export default async function TenancyDetailPage({
   const openCycle = data.cycles.find(
     (c) => c.status === "OPEN" || c.status === "PARTIALLY_PAID",
   );
+  const lastPaidCycle = [...data.cycles]
+    .reverse()
+    .find((c) => c.status === "PAID" || c.status === "WAIVED");
+  const latestRentEntry = data.entries.find(
+    (e) => e.entryType === "RENT_PAYMENT" && !reversedEntryIds.has(e.id),
+  );
   const remainingDueMinor = openCycle
     ? openCycle.rentDueMinor - (paidByCycle.get(openCycle.id) ?? 0n)
     : tenancy.agreedRentMinor;
+  const clampedRemainingDueMinor =
+    remainingDueMinor > 0n ? remainingDueMinor : 0n;
   const defaultAmountMajor =
-    remainingDueMinor > 0n
-      ? (Number(remainingDueMinor) / 100).toString()
+    clampedRemainingDueMinor > 0n
+      ? (Number(clampedRemainingDueMinor) / 100).toString()
       : (Number(tenancy.agreedRentMinor) / 100).toString();
 
   const todayIso = todayIsoUtc();
+  const isPaidAhead = Boolean(
+    openCycle &&
+      lastPaidCycle &&
+      openCycle.status === "OPEN" &&
+      (paidByCycle.get(openCycle.id) ?? 0n) === 0n &&
+      openCycle.periodStart > todayIso,
+  );
   const noticeCalc = calculateNoticeToQuitWindow({
     tenancyType: tenancy.tenancyType as TenancyType,
     jurisdictionState: tenancy.jurisdictionState,
@@ -267,31 +282,13 @@ export default async function TenancyDetailPage({
       {/* Log Rent Payment Panel */}
       {canLogPayment && openCycle ? (
         <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-ledger)] p-5 shadow-[var(--shadow-card)]">
-          <div className="mb-4 flex flex-wrap items-start justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm font-semibold text-[var(--ink-primary)]">
-                  Log rent payment (Cycle #{openCycle.cycleNumber})
-                </h2>
-                {data.entries.length === 0 ? (
-                  <Badge tone="brass">Next step: Record Cycle #1 rent</Badge>
-                ) : null}
-              </div>
-              <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
-                Period {openCycle.periodStart} to {openCycle.periodEnd} — Remaining due:{" "}
-                <span className="tabular-nums font-semibold text-[var(--ink-primary)]">
-                  {formatMinorUnits(
-                    remainingDueMinor > 0n ? remainingDueMinor : 0n,
-                    openCycle.currency,
-                  )}
-                </span>
-              </p>
-            </div>
-          </div>
           <LogPaymentForm
             tenancyId={tenancy.id}
             clientId={client.id}
             openCycleId={openCycle.id}
+            cycleNumber={openCycle.cycleNumber}
+            cycleStatus={openCycle.status as "OPEN" | "PARTIALLY_PAID"}
+            remainingDueMinor={clampedRemainingDueMinor.toString()}
             defaultAmountMajor={defaultAmountMajor}
             currency={tenancy.currency}
             commissionBps={effectiveBps}
@@ -302,6 +299,12 @@ export default async function TenancyDetailPage({
             unitLabel={unit.unitLabel}
             periodStart={openCycle.periodStart}
             periodEnd={openCycle.periodEnd}
+            isFirstPayment={data.entries.length === 0}
+            isPaidAhead={isPaidAhead}
+            paidThroughDate={lastPaidCycle?.periodEnd ?? null}
+            lastPaidCycleNumber={lastPaidCycle?.cycleNumber ?? null}
+            latestReceiptEntryId={latestRentEntry?.id ?? null}
+            latestReceiptNumber={latestRentEntry?.receiptNumber ?? null}
           />
         </section>
       ) : null}

@@ -3,6 +3,7 @@
 import { Eye, EyeSlash } from "@phosphor-icons/react";
 import {
   useState,
+  type ComponentProps,
   type InputHTMLAttributes,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
@@ -13,10 +14,7 @@ import { cn } from "@/lib/utils";
 const fieldBase =
   "deedly-field w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-ledger)] px-3 py-2 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] transition-colors duration-150 hover:border-[#9eb0a7] focus:border-[var(--accent-chambers)] focus:outline-none focus:ring-3 focus:ring-[var(--accent-chambers)]/12 disabled:cursor-not-allowed disabled:bg-[var(--surface-subtle)] disabled:text-[var(--ink-muted)]";
 
-export function Input({
-  className,
-  ...props
-}: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({ className, ...props }: ComponentProps<"input">) {
   return <input className={cn(fieldBase, "h-10", className)} {...props} />;
 }
 

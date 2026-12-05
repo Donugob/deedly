@@ -1,12 +1,14 @@
 "use client";
 
-import { WarningCircle } from "@phosphor-icons/react";
+import { CheckCircle, Plus, WarningCircle } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CurrencyInput, FieldLabel, Input, Select } from "@/components/ui/input";
+import { FIDUCIARY_EASE } from "@/components/ui/motion";
 import { useToast } from "@/components/ui/toast";
+import { formatMinorUnits, parseMajorToMinor } from "@/lib/money";
 import { useSubmitLock } from "@/lib/use-submit-lock";
 import { logPropertyExpenseAction } from "./expense-actions";
 
@@ -27,6 +29,11 @@ export function LogExpenseForm({
   const { isBusy, acquire, release } = useSubmitLock();
   const [amountMajor, setAmountMajor] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [recorded, setRecorded] = useState<{
+    amountFormatted: string;
+    description: string;
+    instructionRef: string;
+  } | null>(null);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -34,6 +41,19 @@ export function LogExpenseForm({
     setError(null);
 
     const formData = new FormData(e.currentTarget);
+    const description = String(formData.get("description") || "").trim();
+    const instructionRef = String(
+      formData.get("expenseInstructionRef") || "",
+    ).trim();
+    let amountFormatted = amountMajor;
+    try {
+      amountFormatted = formatMinorUnits(
+        parseMajorToMinor(amountMajor),
+        defaultCurrency,
+      );
+    } catch {
+      // fallback to raw input
+    }
 
     try {
       const res = await logPropertyExpenseAction(formData);
@@ -44,6 +64,11 @@ export function LogExpenseForm({
       }
       formRef.current?.reset();
       setAmountMajor("");
+      setRecorded({
+        amountFormatted,
+        description,
+        instructionRef,
+      });
       toast({
         title: "Property expense recorded",
         description:
@@ -58,7 +83,59 @@ export function LogExpenseForm({
   }
 
   return (
-    <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
+    <AnimatePresence mode="wait" initial={false}>
+      {recorded ? (
+        <motion.div
+          key="expense-recorded"
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2, ease: FIDUCIARY_EASE }}
+          className="rounded-xl border border-[var(--status-active-border)] bg-[var(--status-active-bg)] p-4"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <CheckCircle
+                size={19}
+                weight="fill"
+                className="mt-0.5 shrink-0 text-[var(--status-active-fg)]"
+              />
+              <div>
+                <p className="text-sm font-semibold text-[var(--status-active-fg)]">
+                  Expense deduction recorded —{" "}
+                  <span className="tabular-nums">{recorded.amountFormatted}</span>
+                </p>
+                <p className="mt-0.5 text-xs text-[var(--ink-primary)]">
+                  {recorded.description}
+                </p>
+                <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
+                  Instruction ref: {recorded.instructionRef} · Queued for the
+                  landlord&apos;s next remittance statement.
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setRecorded(null)}
+            >
+              <Plus size={14} weight="bold" />
+              Record another expense
+            </Button>
+          </div>
+        </motion.div>
+      ) : (
+        <motion.form
+          key="expense-form"
+          ref={formRef}
+          onSubmit={handleSubmit}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2, ease: FIDUCIARY_EASE }}
+          className="space-y-4"
+        >
       <AnimatePresence>
         {error ? (
           <motion.div
@@ -177,6 +254,8 @@ export function LogExpenseForm({
           {isBusy ? "Recording expense..." : "Record expense deduction"}
         </Button>
       </div>
-    </form>
+        </motion.form>
+      )}
+    </AnimatePresence>
   );
 }
