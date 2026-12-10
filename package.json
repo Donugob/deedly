@@ -1,0 +1,78 @@
+{
+  "name": "deedly",
+  "version": "1.0.0",
+  "description": "Open-source fiduciary property & tenancy management workspace for legal chambers.",
+  "license": "MIT",
+  "private": true,
+  "homepage": "https://www.deedly.com.ng",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Donugob/deedly.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Donugob/deedly/issues"
+  },
+  "keywords": [
+    "legal-tech",
+    "property-management",
+    "fiduciary",
+    "postgresql",
+    "row-level-security",
+    "nextjs",
+    "drizzle-orm",
+    "open-source"
+  ],
+  "packageManager": "pnpm@11.3.0",
+  "scripts": {
+    "dev": "next dev --turbopack",
+    "build": "next build --turbopack",
+    "start": "next start",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "db:push": "drizzle-kit push",
+    "db:migrate": "drizzle-kit migrate",
+    "db:bootstrap": "tsx src/db/apply-bootstrap.ts",
+    "db:seed": "tsx src/db/seed.ts",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration"
+  },
+  "dependencies": {
+    "@phosphor-icons/react": "^2.1.10",
+    "@react-pdf/renderer": "^4.9.2",
+    "@sentry/nextjs": "^11.23.0",
+    "@trigger.dev/sdk": "^4.9.1",
+    "better-auth": "1.7.29",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "drizzle-orm": "^0.45.2",
+    "imagekit": "^6.0.0",
+    "motion": "^14.14.0",
+    "next": "^15.3.3",
+    "papaparse": "^5.7.1",
+    "postgres": "^3.4.5",
+    "qrcode": "^1.5.4",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "resend": "^6.41.0",
+    "tailwind-merge": "^3.3.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.8",
+    "@trigger.dev/build": "^4.9.1",
+    "@types/node": "^22.15.0",
+    "@types/papaparse": "^5.5.2",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "dotenv": "^16.5.0",
+    "drizzle-kit": "^0.31.1",
+    "eslint": "^9.28.0",
+    "eslint-config-next": "^15.3.3",
+    "tailwindcss": "^4.1.8",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.0"
+  }
+}

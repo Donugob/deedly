@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a Security Vulnerability
+    url: https://github.com/Donugob/deedly/security/advisories/new
+    about: Privately report security, RLS, or fiduciary accounting vulnerabilities.
+  - name: Documentation & Guides
+    url: https://www.deedly.com.ng/docs
+    about: Read chamber workflow guides and statutory notice documentation.

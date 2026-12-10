@@ -1,0 +1,1 @@
+ALTER TABLE "chambers" ADD COLUMN "role_permissions" jsonb;

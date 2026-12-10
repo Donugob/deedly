@@ -1,0 +1,388 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-display: var(--font-newsreader), "Newsreader", Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-plus-jakarta), "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root {
+  /* Sovereign Chambers — Core Surfaces & Inks */
+  --surface-canvas: #f5f6f3;
+  --surface-ledger: #ffffff;
+  --surface-subtle: #edf1ee;
+  --border-hairline: #e1e6e3;
+  --border-strong: #c4cfc9;
+  --ink-primary: #0e1b17;
+  --ink-secondary: #445751;
+  --ink-muted: #566862;
+
+  /* Primary Brand & Heritage Seal Accents */
+  --accent-chambers: #113a2f;
+  --accent-chambers-hover: #0b2a22;
+  --accent-chambers-soft: #ebf3f0;
+  --accent-brass: #825e1d;
+  --accent-brass-soft: #faf4e6;
+  --accent-brass-border: #e5d2a4;
+
+  /* Semantic Urgency & Fiduciary Trust Tokens */
+  --status-overdue-bg: #fdf2f2;
+  --status-overdue-fg: #9b1c1c;
+  --status-overdue-border: #f8b4b4;
+
+  --status-immediate-bg: #fef8ec;
+  --status-immediate-fg: #8a4b08;
+  --status-immediate-border: #f6d28b;
+
+  --status-watch-bg: #fcfbe8;
+  --status-watch-fg: #6d5b07;
+  --status-watch-border: #e8df8e;
+
+  --status-horizon-bg: #eef5f8;
+  --status-horizon-fg: #124e66;
+  --status-horizon-border: #bdd7e3;
+
+  --status-active-bg: #ecf7f1;
+  --status-active-fg: #0f5132;
+  --status-active-border: #a7dfc1;
+
+  /* Subtle Architectural Elevation */
+  --shadow-card: 0 1px 2px rgba(14, 27, 23, 0.03);
+  --shadow-popover: 0 16px 40px -12px rgba(14, 27, 23, 0.18), 0 2px 6px rgba(14, 27, 23, 0.05);
+  --shadow-sheet: 0 24px 48px -12px rgba(14, 27, 23, 0.24);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--surface-canvas);
+    color: var(--ink-primary);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-padding-top: 5rem;
+  }
+
+  fieldset {
+    min-width: 0;
+    min-inline-size: 0;
+  }
+
+  button,
+  a,
+  [role="button"],
+  summary {
+    touch-action: manipulation;
+  }
+
+  :where(button, a, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--accent-chambers);
+    outline-offset: 2px;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+
+  /* Post-interaction form validation (Baseline Widely Available) */
+  :is(input, select, textarea).deedly-field:user-invalid {
+    border-color: var(--status-overdue-fg);
+    background-color: #fffafa;
+  }
+
+  :is(input, select, textarea).deedly-field:user-invalid:focus {
+    box-shadow: 0 0 0 3px rgba(155, 28, 28, 0.12);
+  }
+
+  @supports (interpolate-size: allow-keywords) {
+    @media (prefers-reduced-motion: no-preference) {
+      details.deedly-details::details-content {
+        interpolate-size: allow-keywords;
+        overflow: clip;
+        contain: layout;
+        transition:
+          block-size 220ms cubic-bezier(0.22, 1, 0.36, 1),
+          content-visibility 220ms allow-discrete;
+      }
+
+      details.deedly-details:not([open])::details-content {
+        block-size: 0;
+      }
+    }
+  }
+}
+
+/*
+ * Native modal dialogs (ConfirmDialog & ResponsiveSheet).
+ * Intentionally unlayered (outside @layer base) so parent Tailwind utility
+ * classes like `space-y-*` (@layer utilities) can never override `margin: auto`
+ * and pin desktop modals to the top of the viewport.
+ */
+dialog.deedly-dialog:modal {
+  position: fixed;
+  inset: 0;
+  overscroll-behavior: contain;
+  width: 100%;
+  max-width: 100%;
+  margin: auto 0 0 0;
+  padding: 0;
+  border-radius: 1.25rem 1.25rem 0 0;
+  border: 1px solid var(--border-strong);
+  border-bottom: 0;
+  background: var(--surface-ledger);
+  color: var(--ink-primary);
+  box-shadow: var(--shadow-sheet);
+}
+
+@media (min-width: 768px) {
+  dialog.deedly-dialog:modal {
+    max-width: min(28rem, calc(100vw - 2rem));
+    margin: auto;
+    border-radius: 1rem;
+    border-bottom: 1px solid var(--border-strong);
+    box-shadow: var(--shadow-popover);
+  }
+}
+
+/* Prevent iOS rubber-band scroll bleed behind open native <dialog> modals */
+html:has(dialog[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+dialog.deedly-dialog::backdrop,
+dialog.deedly-sheet::backdrop {
+  background: rgba(14, 27, 23, 0);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  transition-property: background-color, overlay, display;
+  transition-duration: 210ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+dialog.deedly-dialog[open]::backdrop,
+dialog.deedly-sheet[open]::backdrop {
+  background: rgba(14, 27, 23, 0.48);
+}
+
+@starting-style {
+  dialog.deedly-dialog[open]::backdrop,
+  dialog.deedly-sheet[open]::backdrop {
+    background: rgba(14, 27, 23, 0);
+  }
+}
+
+/* ResponsiveSheet — iOS bottom sheet on mobile, centered modal or right slide-over drawer on desktop */
+dialog.deedly-sheet:modal {
+  position: fixed;
+  inset: 0;
+  overscroll-behavior: contain;
+  width: 100%;
+  max-width: 100%;
+  max-height: 92vh;
+  max-height: 92dvh;
+  margin: auto 0 0 0;
+  padding: 0;
+  border-radius: 1.25rem 1.25rem 0 0;
+  border: 1px solid var(--border-strong);
+  border-bottom: 0;
+  background: var(--surface-ledger);
+  color: var(--ink-primary);
+  box-shadow: var(--shadow-sheet);
+  overflow: hidden;
+}
+
+dialog.deedly-sheet[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+@media (min-width: 768px) {
+  dialog.deedly-sheet[data-variant="modal"]:modal {
+    width: min(var(--sheet-max-w, 34rem), calc(100vw - 2rem));
+    max-width: calc(100vw - 2rem);
+    max-height: 88vh;
+    max-height: 88dvh;
+    margin: auto;
+    border-radius: 1rem;
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow-popover);
+  }
+
+  dialog.deedly-sheet[data-variant="drawer"]:modal {
+    width: min(var(--sheet-max-w, 38rem), 92vw);
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100vh;
+    max-height: 100dvh;
+    margin: 0 0 0 auto;
+    border-radius: 0;
+    border: 0;
+    border-left: 1px solid var(--border-strong);
+    box-shadow: var(--shadow-sheet);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.deedly-dialog,
+  dialog.deedly-sheet {
+    transition-property: opacity, transform, overlay, display;
+    transition-duration: 210ms, 240ms, 240ms, 240ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    transition-behavior: allow-discrete;
+    opacity: 0;
+    transform: translateY(100%);
+  }
+
+  dialog.deedly-dialog[open],
+  dialog.deedly-sheet[open] {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  @starting-style {
+    dialog.deedly-dialog[open],
+    dialog.deedly-sheet[open] {
+      opacity: 0;
+      transform: translateY(100%);
+    }
+  }
+
+  @media (min-width: 768px) {
+    dialog.deedly-dialog,
+    dialog.deedly-sheet[data-variant="modal"] {
+      transform: translateY(8px) scale(0.985);
+    }
+
+    dialog.deedly-dialog[open],
+    dialog.deedly-sheet[data-variant="modal"][open] {
+      transform: translateY(0) scale(1);
+    }
+
+    @starting-style {
+      dialog.deedly-dialog[open],
+      dialog.deedly-sheet[data-variant="modal"][open] {
+        opacity: 0;
+        transform: translateY(8px) scale(0.985);
+      }
+    }
+
+    dialog.deedly-sheet[data-variant="drawer"] {
+      transform: translateX(100%);
+    }
+
+    dialog.deedly-sheet[data-variant="drawer"][open] {
+      transform: translateX(0);
+    }
+
+    @starting-style {
+      dialog.deedly-sheet[data-variant="drawer"][open] {
+        opacity: 0;
+        transform: translateX(100%);
+      }
+    }
+  }
+}
+
+/* Hide scrollbars cleanly on horizontal mobile filter/tab rails */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Dignified matte architectural chambers surface (no cliché radial glow blob) */
+.bg-chambers-matte {
+  background-color: #0e2e25;
+  background-image: linear-gradient(
+    to right,
+    rgba(255, 255, 255, 0.035) 1px,
+    transparent 1px
+  );
+  background-size: 88px 100%;
+}
+
+/* Top-of-viewport Seal-Brass route navigation progress bar (GPU-composited) */
+.deedly-route-progress {
+  position: relative;
+  overflow: hidden;
+  background-color: rgba(201, 154, 59, 0.22);
+}
+
+.deedly-route-progress::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, #c99a3b 45%, #113a2f 100%);
+  transform: translateX(-100%);
+  animation: deedly-progress-slide 1.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Calm architectural skeleton shimmer (GPU-composited transform, zero frame repaint) */
+.deedly-skeleton {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--surface-subtle);
+}
+
+.deedly-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  animation: deedly-shimmer-slide 1.4s ease-in-out infinite;
+}
+
+.deedly-toast-enter {
+  animation: deedly-toast-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes deedly-progress-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes deedly-shimmer-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes deedly-toast-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deedly-route-progress::after,
+  .deedly-skeleton::after,
+  .deedly-toast-enter {
+    animation: none;
+  }
+}

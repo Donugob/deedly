@@ -1,0 +1,7 @@
+networkConcurrency: 2
+fetchRetries: 8
+fetchRetryMintimeout: 2000
+fetchRetryMaxtimeout: 15000
+fetchTimeout: 120000
+allowBuilds:
+  esbuild: true
