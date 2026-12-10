@@ -1,0 +1,10 @@
+# Default code owner for all changes on Deedly
+* @Donugob
+
+# Critical fiduciary, security, and database files
+/src/db/ @Donugob
+/src/lib/auth.ts @Donugob
+/src/lib/rbac.ts @Donugob
+/src/modules/ledger/ @Donugob
+/src/modules/remittances/ @Donugob
+/.github/ @Donugob
