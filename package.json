@@ -47,7 +47,7 @@
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.2",
     "imagekit": "^6.0.0",
-    "motion": "^14.14.0",
+    "motion": "^15.0.1",
     "next": "^15.3.3",
     "papaparse": "^5.7.1",
     "postgres": "^3.4.5",
