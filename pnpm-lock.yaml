@@ -18,8 +18,8 @@ importers:
         specifier: ^11.23.0
         version: 11.23.0(next@15.5.29(@opentelemetry/api@1.9.1)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(vite@7.3.8(@types/node@22.20.7)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15))
       '@trigger.dev/sdk':
-        specifier: ^4.9.1
-        version: 4.9.1(react@19.3.1)(zod@3.25.76)
+        specifier: ^4.9.3
+        version: 4.9.3(react@19.3.1)(zod@3.25.76)
       better-auth:
         specifier: 1.7.29
         version: 1.7.29(@opentelemetry/api@1.9.1)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@opentelemetry/api@1.9.1)(kysely@0.29.9)(postgres@3.4.10))(next@15.5.29(@opentelemetry/api@1.9.1)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@3.2.7(@types/node@22.20.7)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15))
@@ -57,11 +57,11 @@ importers:
         specifier: ^19.1.0
         version: 19.3.1(react@19.3.1)
       resend:
-        specifier: ^6.41.0
-        version: 6.41.0
+        specifier: ^6.42.0
+        version: 6.42.0
       tailwind-merge:
-        specifier: ^3.3.0
-        version: 3.7.2
+        specifier: ^3.7.3
+        version: 3.7.3
       zod:
         specifier: ^3.25.0
         version: 3.25.76
@@ -70,8 +70,8 @@ importers:
         specifier: ^4.1.8
         version: 4.3.5
       '@trigger.dev/build':
-        specifier: ^4.9.1
-        version: 4.9.1(typescript@5.9.3)(zod@3.25.76)
+        specifier: ^4.9.3
+        version: 4.9.3(typescript@5.9.3)(zod@3.25.76)
       '@types/node':
         specifier: ^22.15.0
         version: 22.20.7
@@ -1091,6 +1091,10 @@ packages:
     resolution: {integrity: sha512-/UhIkaZgPutTFmQ7RnIJGgDXZmtEJ7Dvi86xNTFWcnRxVRNk/aotsqDJYeEvDP+FSMB2SdW+pQzNMcWP0rwuNA==}
     engines: {node: '>=14'}
 
+  '@opentelemetry/semantic-conventions@1.45.0':
+    resolution: {integrity: sha512-aOP45mbcOKbQVvFWfQmgoOPT8R2iwbbbgl83k4CujGV9BrJhFr3qG55MFpwFs4YLabpuW3HhzUY9eQxPlDqaZw==}
+    engines: {node: '>=14'}
+
   '@oxc-parser/binding-android-arm-eabi@0.152.0':
     resolution: {integrity: sha512-393VtirINkae4XHBTkq/yQxhOwEr4V+r0et37P2fp+sYZSdYgZTRDPo5Um8vBh0QjMZ+RmaMy4PP0qwr4cTMwA==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -1310,6 +1314,11 @@ packages:
 
   '@rollup/rollup-darwin-arm64@4.69.2':
     resolution: {integrity: sha512-FkeYu4VRtLUJulZOetHxl6/Oe08zH7zfDnNyvVhkedsHIAFgzjvObl+jSYiSBvuEgITwlRdMNA6X/0WpELGgkw==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@rollup/rollup-darwin-arm64@4.70.0':
+    resolution: {integrity: sha512-/8jE9aOrnKICUKETafMILaZAlwUVCrBzjpBQdyAnvc8iqq+u/OEtb4MAOImvbWX6d8sa+DZmXcvCKFdaJC2Fww==}
     cpu: [arm64]
     os: [darwin]
 
@@ -1648,8 +1657,8 @@ packages:
   '@tailwindcss/postcss@4.3.5':
     resolution: {integrity: sha512-FAV37Tlx9wBiT/hkfgVD0Q6CWsP2oUX3lf28nrfjW8+ksILjnpuFulUqWDfNR4/ZiEHHDRBX8DUTzD1Rys687A==}
 
-  '@trigger.dev/build@4.9.1':
-    resolution: {integrity: sha512-ou9s5p4C4fzH967QLWUhpvPM6J47Mj0nbU746XNiZCKGz/IFysUEdw0FudxnVXaPtveL0K3S/g/ppCO+1vi+qw==}
+  '@trigger.dev/build@4.9.3':
+    resolution: {integrity: sha512-e/gOwJYmTZJh2A4Aty6yvXyC5zJIOwXObY96m807+V3ITnIkKWDifGM2ylkETatmXBtI+LB8v9GiL9Wz2LBFOQ==}
     engines: {node: '>=18.20.0'}
     peerDependencies:
       '@typescript/typescript6': ^6.0.0
@@ -1660,14 +1669,14 @@ packages:
       typescript:
         optional: true
 
-  '@trigger.dev/core@4.9.1':
-    resolution: {integrity: sha512-8ToDMXb9ovjghtQ14yrkcKS2mttNEVpJS7chWPkVU2Z/UxOMZaJVOK8pcxSVto+OIl8vwwfJgaZ/mkG8Fq16eg==}
+  '@trigger.dev/core@4.9.3':
+    resolution: {integrity: sha512-ZM8UOSYfXp5lBYQj5pQZBGhqOsR0UavI+KVf27BXoZsfLACRc4GlPLeieqbv43YQ5GvJ2yNkdorh75xb80kneQ==}
     engines: {node: '>=18.20.0'}
     peerDependencies:
       zod: ^3.25.56 || ^4.0.0
 
-  '@trigger.dev/sdk@4.9.1':
-    resolution: {integrity: sha512-s9c1VrGq8pMrb3lLhQIcJI6DOkRevFTnL9ckvJ4UK/zT8H9EOxT/FFRLSKQX6yUlWQTri5KB1MkstbdKzsluKA==}
+  '@trigger.dev/sdk@4.9.3':
+    resolution: {integrity: sha512-cgjBGU6DsnmdaxehVDf2MV9W+ftnQAtxTnJa+cxSDNcsANzxAGFO0Kc6f7nqx/RyWcf2a/ObdN1AzfO5hOpjPQ==}
     engines: {node: '>=18.20.0'}
     peerDependencies:
       '@ai-sdk/otel': '>=1.0.0-0 <2'
@@ -3551,8 +3560,8 @@ packages:
   require-main-filename@2.0.0:
     resolution: {integrity: sha512-NKN5kMDylKuldxYLSUfrbo5Tuzh4hd+2E8NPPX02mZtn1VuREQToYe/ZdlJy+J3uCpfaiGF05e7B8W0iXbQHmg==}
 
-  resend@6.41.0:
-    resolution: {integrity: sha512-9IjKh49JeICVsb3gd2YstwtBsfLHmWgmNh0uIRPJdT+qyGwyfbF/TiR8ce1w4ucPwh3iEeAUD29zjGr5tdJ0TQ==}
+  resend@6.42.0:
+    resolution: {integrity: sha512-MYvFgBHSIIyRcPzHGGenvSsGlwmhU24bYwgipz/SKeOBLIiTWeTojxtFWxev83rKE6x5Zj+TDbk/cZLJDmRrzQ==}
     engines: {node: '>=20'}
     peerDependencies:
       '@react-email/render': '*'
@@ -3781,14 +3790,14 @@ packages:
   svg-arc-to-cubic-bezier@3.2.0:
     resolution: {integrity: sha512-djbJ/vZKZO+gPoSDThGNpKDO+o+bAeA4XQKovvkNCqnIS2t+S4qnLAGQhyyrulhCFRl1WWzAp0wUDV8PpTVU3g==}
 
-  systeminformation@5.33.31:
-    resolution: {integrity: sha512-TZS9xN3eil3Et4jPOk7Sn7/d1oMoH7yV2Zz6pT7qhyhfTu6CdGNOl9QY6JtXoZGxyH/M2Y7OpbnHaMSxy9v8jA==}
+  systeminformation@5.33.32:
+    resolution: {integrity: sha512-TNTTTJ7tXTdxtXxmOieiZgQ7wzrSkgBLNNWhVcckNSQ3wqKP58Nq7xBAi3LBAXkonYkY/av8690i8QVO7GYWcw==}
     engines: {node: '>=10.0.0'}
     os: [darwin, linux, win32, freebsd, openbsd, netbsd, sunos, android]
     hasBin: true
 
-  tailwind-merge@3.7.2:
-    resolution: {integrity: sha512-iChEpEKqfjoBSXyv5GskXgJ6KaXqRyeOTpnP2U+Kjj2JPEAp2w5VKaHtV2VziHdOvFJXnEpV0rTh/uMsZxBAgg==}
+  tailwind-merge@3.7.3:
+    resolution: {integrity: sha512-mso1nJGehpi+6B8vjy21KqSBRiH07O2gTohSaf7TjbNTYRtT8CHqKJ+6IykDEhfE8e1UpKX7Cx5WjL3QI7jbrQ==}
 
   tailwindcss@4.3.5:
     resolution: {integrity: sha512-FcQk9BuffmEHJP2G0XmB2SplU1aLTI7j07Kunk+U74Ny+XiWOtzXz9aujFZ/avntw1e2cOv/3PkgzflQ7gX2vQ==}
@@ -3806,8 +3815,8 @@ packages:
   tinyexec@0.3.2:
     resolution: {integrity: sha512-KQQR9yN7R5+OSwaK0XQoj22pwHoTlgYqmUscPYoknOoWCWfj/5/ABTMRi69FrKU5ffPVh5QcFikpWJI/P1ocHA==}
 
-  tinyexec@1.4.0:
-    resolution: {integrity: sha512-PV6lIcJQh57aFeJDwx16JNHmgFRh5xguzallrDW1qe8nAghYgr5MKz2K5k7wEyV/ygZhdnIAP8+HZSarHPBCsg==}
+  tinyexec@1.5.1:
+    resolution: {integrity: sha512-ncVVchJeBcLMSNzA59tp8kx2Z6KYoQxMexzwWxBAA5NctPBN2iJxAlfRAgIGAnnTCevY3MPO0MA2aPE070LYfw==}
     engines: {node: '>=18'}
 
   tinyglobby@0.2.17:
@@ -4145,7 +4154,7 @@ snapshots:
     dependencies:
       '@microsoft/fetch-event-source': 2.0.1
     optionalDependencies:
-      '@rollup/rollup-darwin-arm64': 4.69.2
+      '@rollup/rollup-darwin-arm64': 4.70.0
 
   '@emnapi/runtime@1.11.3':
     dependencies:
@@ -4641,7 +4650,7 @@ snapshots:
   '@opentelemetry/core@2.8.0(@opentelemetry/api@1.9.1)':
     dependencies:
       '@opentelemetry/api': 1.9.1
-      '@opentelemetry/semantic-conventions': 1.41.1
+      '@opentelemetry/semantic-conventions': 1.45.0
 
   '@opentelemetry/exporter-logs-otlp-http@0.219.0(@opentelemetry/api@1.9.1)':
     dependencies:
@@ -4673,7 +4682,7 @@ snapshots:
   '@opentelemetry/host-metrics@0.38.3(@opentelemetry/api@1.9.1)':
     dependencies:
       '@opentelemetry/api': 1.9.1
-      systeminformation: 5.33.31
+      systeminformation: 5.33.32
 
   '@opentelemetry/instrumentation@0.219.0(@opentelemetry/api@1.9.1)':
     dependencies:
@@ -4704,7 +4713,7 @@ snapshots:
     dependencies:
       '@opentelemetry/api': 1.9.1
       '@opentelemetry/core': 2.8.0(@opentelemetry/api@1.9.1)
-      '@opentelemetry/semantic-conventions': 1.41.1
+      '@opentelemetry/semantic-conventions': 1.45.0
 
   '@opentelemetry/sdk-logs@0.219.0(@opentelemetry/api@1.9.1)':
     dependencies:
@@ -4712,7 +4721,7 @@ snapshots:
       '@opentelemetry/api-logs': 0.219.0
       '@opentelemetry/core': 2.8.0(@opentelemetry/api@1.9.1)
       '@opentelemetry/resources': 2.8.0(@opentelemetry/api@1.9.1)
-      '@opentelemetry/semantic-conventions': 1.41.1
+      '@opentelemetry/semantic-conventions': 1.45.0
 
   '@opentelemetry/sdk-metrics@2.8.0(@opentelemetry/api@1.9.1)':
     dependencies:
@@ -4725,7 +4734,7 @@ snapshots:
       '@opentelemetry/api': 1.9.1
       '@opentelemetry/core': 2.8.0(@opentelemetry/api@1.9.1)
       '@opentelemetry/resources': 2.8.0(@opentelemetry/api@1.9.1)
-      '@opentelemetry/semantic-conventions': 1.41.1
+      '@opentelemetry/semantic-conventions': 1.45.0
 
   '@opentelemetry/sdk-trace-node@2.8.0(@opentelemetry/api@1.9.1)':
     dependencies:
@@ -4735,6 +4744,8 @@ snapshots:
       '@opentelemetry/sdk-trace-base': 2.8.0(@opentelemetry/api@1.9.1)
 
   '@opentelemetry/semantic-conventions@1.41.1': {}
+
+  '@opentelemetry/semantic-conventions@1.45.0': {}
 
   '@oxc-parser/binding-android-arm-eabi@0.152.0':
     optional: true
@@ -4943,6 +4954,9 @@ snapshots:
     optional: true
 
   '@rollup/rollup-darwin-arm64@4.69.2':
+    optional: true
+
+  '@rollup/rollup-darwin-arm64@4.70.0':
     optional: true
 
   '@rollup/rollup-darwin-x64@4.69.2':
@@ -5231,10 +5245,10 @@ snapshots:
       postcss: 8.5.34
       tailwindcss: 4.3.5
 
-  '@trigger.dev/build@4.9.1(typescript@5.9.3)(zod@3.25.76)':
+  '@trigger.dev/build@4.9.3(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
       '@prisma/config': 6.19.3
-      '@trigger.dev/core': 4.9.1(zod@3.25.76)
+      '@trigger.dev/core': 4.9.3(zod@3.25.76)
       mlly: 1.8.2
       pkg-types: 1.3.1
       tinyglobby: 0.2.17
@@ -5248,7 +5262,7 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@trigger.dev/core@4.9.1(zod@3.25.76)':
+  '@trigger.dev/core@4.9.3(zod@3.25.76)':
     dependencies:
       '@bugsnag/cuid': 3.2.2
       '@electric-sql/client': 1.3.0
@@ -5286,11 +5300,11 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@trigger.dev/sdk@4.9.1(react@19.3.1)(zod@3.25.76)':
+  '@trigger.dev/sdk@4.9.3(react@19.3.1)(zod@3.25.76)':
     dependencies:
       '@opentelemetry/api': 1.9.1
       '@opentelemetry/semantic-conventions': 1.41.1
-      '@trigger.dev/core': 4.9.1(zod@3.25.76)
+      '@trigger.dev/core': 4.9.3(zod@3.25.76)
       uncrypto: 0.1.3
       zod: 3.25.76
     optionalDependencies:
@@ -7008,7 +7022,7 @@ snapshots:
     dependencies:
       citty: 0.2.2
       pathe: 2.0.3
-      tinyexec: 1.4.0
+      tinyexec: 1.5.1
 
   object-assign@4.1.1: {}
 
@@ -7270,7 +7284,7 @@ snapshots:
 
   require-main-filename@2.0.0: {}
 
-  resend@6.41.0:
+  resend@6.42.0:
     dependencies:
       postal-mime: 2.7.6
       standardwebhooks: 1.1.1
@@ -7584,9 +7598,9 @@ snapshots:
 
   svg-arc-to-cubic-bezier@3.2.0: {}
 
-  systeminformation@5.33.31: {}
+  systeminformation@5.33.32: {}
 
-  tailwind-merge@3.7.2: {}
+  tailwind-merge@3.7.3: {}
 
   tailwindcss@4.3.5: {}
 
@@ -7600,7 +7614,7 @@ snapshots:
 
   tinyexec@0.3.2: {}
 
-  tinyexec@1.4.0: {}
+  tinyexec@1.5.1: {}
 
   tinyglobby@0.2.17:
     dependencies:
