@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import {
   db as defaultDb,
@@ -16,6 +17,7 @@ import {
 } from "@/db/schema";
 import {
   resolveAppUrl,
+  SendByteApiError,
   sendEmail as defaultSendEmail,
   type EmailSender,
 } from "@/lib/email";
@@ -279,12 +281,19 @@ export async function runDailyExpirySweep(options?: {
       appUrl,
     });
 
+    const idempotencyKey = `daily-sweep-${createHash("sha256")
+      .update(`${chamber.id}:${[...claimedLogIds].sort().join(",")}`)
+      .digest("hex")
+      .slice(0, 32)}`;
+
     try {
       await emailSender({
         to: recipientEmails,
         subject: rendered.subject,
         html: rendered.html,
         text: rendered.text,
+        idempotencyKey,
+        tags: ["daily-alert"],
       });
 
       if (claimedLogIds.length > 0) {
@@ -320,7 +329,15 @@ export async function runDailyExpirySweep(options?: {
         `[Deedly] Daily expiry sweep email failed for chamber ${chamber.id}:`,
         msg,
       );
-      if (/quota|rate limit|429|daily limit/i.test(msg)) {
+      const isQuotaOrRateLimit =
+        (err instanceof SendByteApiError &&
+          (err.status === 429 ||
+            err.status === 402 ||
+            err.code === "rate_limit_exceeded" ||
+            err.code === "quota_exceeded" ||
+            err.code === "payment_required")) ||
+        /quota|rate[_ ]limit|payment_required|429|402|daily limit/i.test(msg);
+      if (isQuotaOrRateLimit) {
         break;
       }
     }

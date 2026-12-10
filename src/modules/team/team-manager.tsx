@@ -96,7 +96,7 @@ export function TeamManager({
         title: `${name} added to chamber`,
         description: res.data.emailSent
           ? "An email has been sent with instructions to access this chamber."
-          : "Access saved. Configure RESEND_API_KEY and click Resend invite to email them.",
+          : "Access saved. Configure SENDBYTE_API_KEY and click Resend invite to email them.",
       });
       release();
       router.refresh();
@@ -122,7 +122,7 @@ export function TeamManager({
           : "Email delivery not configured",
         description: res.data.emailSent
           ? `Ask ${res.data.fullName} to check ${res.data.email} (and spam folder) for the new 72-hour setup link.`
-          : "Configure RESEND_API_KEY in your environment to deliver invitation emails.",
+          : "Configure SENDBYTE_API_KEY in your environment to deliver invitation emails.",
         tone: res.data.emailSent ? "success" : "info",
       });
       router.refresh();
@@ -295,7 +295,7 @@ export function TeamManager({
                   <p className="mt-2 text-xs leading-relaxed text-[var(--ink-primary)]">
                     {addedMember.emailSent
                       ? `We've sent an email to ${addedMember.email} with instructions to join your chamber. If they're new to Deedly, the email includes a 72-hour password setup link; existing Deedly users can sign in directly.`
-                      : `Access saved, but email delivery is not configured yet (RESEND_API_KEY). Once email is configured, click Resend invite next to their name to notify them.`}
+                      : `Access saved, but email delivery is not configured yet (SENDBYTE_API_KEY). Once email is configured, click Resend invite next to their name to notify them.`}
                   </p>
                 </div>
               </div>

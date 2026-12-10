@@ -10,7 +10,7 @@ const serverEnvSchema = z.object({
   BETTER_AUTH_URL: z.string().url().default("http://localhost:3000"),
   AUTH_TOTP_ISSUER: z.string().default("Deedly"),
   DEFAULT_TIMEZONE: z.string().default("Africa/Lagos"),
-  RESEND_API_KEY: z.string().optional(),
+  SENDBYTE_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().optional(),
   IMAGEKIT_PUBLIC_KEY: z.string().optional(),
   IMAGEKIT_PRIVATE_KEY: z.string().optional(),

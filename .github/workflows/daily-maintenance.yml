@@ -18,7 +18,7 @@ jobs:
 
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      SENDBYTE_API_KEY: ${{ secrets.SENDBYTE_API_KEY }}
       EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
       NEXT_PUBLIC_APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL }}
 

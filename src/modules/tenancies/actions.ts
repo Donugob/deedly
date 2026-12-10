@@ -600,6 +600,7 @@ export async function emailTenantRentReminderAction(
       subject: rendered.subject,
       html: rendered.html,
       text: rendered.text,
+      tags: ["rent-reminder"],
     });
 
     if (!result.sent) {
@@ -607,7 +608,7 @@ export async function emailTenantRentReminderAction(
         ok: false,
         error:
           result.skippedReason ||
-          "Email delivery is not configured yet. Configure RESEND_API_KEY to send reminders.",
+          "Email delivery is not configured yet. Configure SENDBYTE_API_KEY to send reminders.",
       };
     }
 

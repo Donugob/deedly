@@ -294,10 +294,12 @@ export async function emailRemittanceStatementAction(
       subject: rendered.subject,
       html: rendered.html,
       text: rendered.text,
+      tags: ["remittance"],
       attachments: [
         {
           filename: `${built.detail.remittance.statementNumber}.pdf`,
           content: built.pdfBuffer,
+          contentType: "application/pdf",
         },
       ],
     });
@@ -307,7 +309,7 @@ export async function emailRemittanceStatementAction(
         ok: false,
         error:
           result.skippedReason ||
-          "Email delivery is not configured yet. Configure RESEND_API_KEY to email statements.",
+          "Email delivery is not configured yet. Configure SENDBYTE_API_KEY to email statements.",
       };
     }
 

@@ -228,10 +228,12 @@ export async function emailRentReceiptAction(
       subject: rendered.subject,
       html: rendered.html,
       text: rendered.text,
+      tags: ["receipt"],
       attachments: [
         {
           filename: `${receiptNumber}.pdf`,
           content: pdfBuffer,
+          contentType: "application/pdf",
         },
       ],
     });
@@ -241,7 +243,7 @@ export async function emailRentReceiptAction(
         ok: false,
         error:
           result.skippedReason ||
-          "Email delivery is not configured yet. Configure RESEND_API_KEY to send receipts.",
+          "Email delivery is not configured yet. Configure SENDBYTE_API_KEY to send receipts.",
       };
     }
 
