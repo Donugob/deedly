@@ -165,14 +165,24 @@ export async function createChamberAction(
       chamberName: created.name,
       dashboardUrl: `${resolveAppUrl()}/dashboard`,
     });
-    await sendEmail({
+    const res = await sendEmail({
       to: session.user.email,
       subject: welcome.subject,
       html: welcome.html,
       text: welcome.text,
+      tags: ["chamber-welcome"],
     });
-  } catch {
-    // Email delivery failure must not block workspace creation
+    if (!res.sent) {
+      console.warn(
+        "[Deedly] Chamber welcome email skipped:",
+        res.skippedReason,
+      );
+    }
+  } catch (err) {
+    console.error(
+      "[Deedly] Chamber welcome email failed:",
+      err instanceof Error ? err.message : String(err),
+    );
   }
 
   redirect("/dashboard");

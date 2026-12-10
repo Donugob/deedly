@@ -264,11 +264,15 @@ export async function addChamberMember(
         subject: rendered.subject,
         html: rendered.html,
         text: rendered.text,
+        tags: ["team-invite"],
       });
       emailSent = res.sent;
       emailSkippedReason = res.skippedReason;
-    } catch {
-      // Email delivery failure must not roll back RBAC membership assignment
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Unable to deliver email right now.";
+      console.error("[Deedly] Team invite email failed:", msg);
+      emailSkippedReason = msg;
     }
   } else {
     const signInUrl = `${resolveAppUrl()}/sign-in`;
@@ -285,11 +289,15 @@ export async function addChamberMember(
         subject: rendered.subject,
         html: rendered.html,
         text: rendered.text,
+        tags: ["team-added"],
       });
       emailSent = res.sent;
       emailSkippedReason = res.skippedReason;
-    } catch {
-      // Email delivery failure must not roll back RBAC membership assignment
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Unable to deliver email right now.";
+      console.error("[Deedly] Team added email failed:", msg);
+      emailSkippedReason = msg;
     }
   }
 
@@ -398,11 +406,15 @@ export async function resendChamberMemberInvite(
       subject: rendered.subject,
       html: rendered.html,
       text: rendered.text,
+      tags: ["team-invite"],
     });
     emailSent = res.sent;
     emailSkippedReason = res.skippedReason;
-  } catch {
-    // Still return the inviteUrl so Principal can copy/share directly
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : "Unable to deliver email right now.";
+    console.error("[Deedly] Team invite resend failed:", msg);
+    emailSkippedReason = msg;
   }
 
   return {

@@ -103,6 +103,7 @@ export const auth = betterAuth({
         subject: rendered.subject,
         html: rendered.html,
         text: rendered.text,
+        tags: ["password-reset"],
       });
     },
     onPasswordReset: async ({ user }) => {
@@ -116,20 +117,38 @@ export const auth = betterAuth({
     sendOnSignUp: true,
     sendOnSignIn: false,
     autoSignInAfterVerification: true,
-    sendVerificationEmail: async ({ user, url }) => {
+    sendVerificationEmail: async ({ user, url }, request) => {
+      const isExplicitResend = Boolean(
+        request?.url?.includes("send-verification-email"),
+      );
       try {
         const rendered = renderEmailVerificationEmail({
           recipientName: user.name || "Counsel",
           verifyUrl: url,
         });
-        await sendEmail({
+        const res = await sendEmail({
           to: user.email,
           subject: rendered.subject,
           html: rendered.html,
           text: rendered.text,
+          tags: ["email-verification"],
         });
+        if (!res.sent) {
+          console.warn(
+            "[Deedly] Verification email skipped:",
+            res.skippedReason,
+          );
+          if (isExplicitResend) {
+            throw new Error(
+              res.skippedReason || "Email delivery is not configured yet.",
+            );
+          }
+        }
       } catch (err) {
         console.error("[Deedly] Failed to send verification email:", err);
+        if (isExplicitResend) {
+          throw err;
+        }
       }
     },
   },

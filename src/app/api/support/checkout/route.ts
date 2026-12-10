@@ -77,12 +77,20 @@ export async function POST(req: Request) {
     );
   }
 
-  // Optional chamber name metadata if the supporter is currently signed in
+  // Optional supporter & chamber metadata if the supporter is currently signed in
   let chamberName: string | undefined;
+  let supporterEmail: string | undefined;
+  let supporterName: string | undefined;
   try {
     const ctx = await getChamberContext();
     if (ctx?.chamber?.name) {
       chamberName = ctx.chamber.name;
+    }
+    if (ctx?.user?.email) {
+      supporterEmail = ctx.user.email;
+    }
+    if (ctx?.user?.name) {
+      supporterName = ctx.user.name;
     }
   } catch {
     // Public landing-page supporter — no session required
@@ -101,6 +109,8 @@ export async function POST(req: Request) {
       cancelUrl,
       note: note || undefined,
       chamberName,
+      supporterEmail,
+      supporterName,
     });
 
     return NextResponse.json({

@@ -95,6 +95,8 @@ export interface CreateBachsCheckoutInput {
   cancelUrl: string;
   note?: string;
   chamberName?: string;
+  supporterEmail?: string;
+  supporterName?: string;
 }
 
 export async function createBachsSupportCheckoutSession(
@@ -114,6 +116,12 @@ export async function createBachsSupportCheckoutSession(
   }
   if (input.chamberName?.trim()) {
     metadata.chamber = input.chamberName.trim().slice(0, 120);
+  }
+  if (input.supporterEmail?.trim()) {
+    metadata.supporter_email = input.supporterEmail.trim().slice(0, 160);
+  }
+  if (input.supporterName?.trim()) {
+    metadata.supporter_name = input.supporterName.trim().slice(0, 120);
   }
 
   const res = await fetch(`${baseUrl}/v1/checkout-sessions`, {

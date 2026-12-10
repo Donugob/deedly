@@ -92,9 +92,9 @@ describe("Sovereign Chambers email templates", () => {
     });
 
     expect(email.html).toContain("Accountant");
-    expect(email.html).toContain("Sign in to chamber");
+    expect(email.html).toContain("Open chamber workspace");
     expect(email.html).toContain("https://deedly.app/sign-in");
-    expect(email.text).toContain("existing Deedly password");
+    expect(email.text).toContain("Open this chamber workspace on Deedly:");
   });
 
   it("renders Password Reset email with 60-minute expiry and security disclaimer", () => {
@@ -104,8 +104,8 @@ describe("Sovereign Chambers email templates", () => {
       expiresMinutes: 60,
     });
 
-    expect(email.subject).toBe("Reset your Deedly password");
-    expect(email.html).toContain("Reset password");
+    expect(email.subject).toBe("Deedly password reset link");
+    expect(email.html).toContain("Choose a new password");
     expect(email.html).toContain("60 minutes");
     expect(email.html).toContain("safely ignore this email");
     expect(email.text).toContain(
@@ -190,7 +190,7 @@ describe("Sovereign Chambers email templates", () => {
       recipientName: "Barr. Adaeze",
       verifyUrl: "https://deedly.app/api/auth/verify-email?token=abc",
     });
-    expect(verify.subject).toContain("Verify your Deedly email");
+    expect(verify.subject).toContain("Confirm your email for Deedly");
     expect(verify.html).toContain("https://deedly.app/api/auth/verify-email?token=abc");
 
     const receipt = renderRentReceiptEmail({

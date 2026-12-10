@@ -221,7 +221,7 @@ export function renderTeamAddedExistingEmail(input: {
       </tr>
     </table>
     <p style="margin:0;">
-      Sign in with your existing Deedly password to access this chamber workspace.
+      Sign in to Deedly to open this chamber workspace.
     </p>
   `;
 
@@ -232,7 +232,7 @@ export function renderTeamAddedExistingEmail(input: {
       chamberSubtitle: input.chamberName,
       heading: `Added to ${input.chamberName}`,
       bodyHtml,
-      ctaLabel: "Sign in to chamber",
+      ctaLabel: "Open chamber workspace",
       ctaUrl: input.signInUrl,
       fallbackUrl: input.signInUrl,
     }),
@@ -242,7 +242,7 @@ export function renderTeamAddedExistingEmail(input: {
       `You have been added to ${input.chamberName} on Deedly as ${roleLabel}.`,
       `Access level (${roleLabel}): ${roleDescription}`,
       ``,
-      `Sign in with your existing Deedly password:`,
+      `Open this chamber workspace on Deedly:`,
       input.signInUrl,
     ].join("\n"),
   };
@@ -258,30 +258,30 @@ export function renderPasswordResetEmail(input: {
   const bodyHtml = `
     <p style="margin:0 0 14px 0;">Hello ${escapeHtml(input.recipientName)},</p>
     <p style="margin:0 0 14px 0;">
-      We received a request to reset the password for your Deedly account. Click the button below to choose a new password.
+      A password reset was requested for your Deedly profile. Use the button below to choose a new password.
     </p>
     <p style="margin:0;">
-      This link can only be used once and expires in <strong>${expiresMinutes} minutes</strong>.
+      This single-use link remains active for <strong>${expiresMinutes} minutes</strong>.
     </p>
   `;
 
   return {
-    subject: "Reset your Deedly password",
+    subject: "Deedly password reset link",
     html: renderEmailLayout({
-      preheader: "Choose a new password for your Deedly chamber account.",
-      heading: "Reset your password",
+      preheader: "Single-use link to choose a new password on Deedly.",
+      heading: "Choose a new password",
       bodyHtml,
-      ctaLabel: "Reset password",
+      ctaLabel: "Choose a new password",
       ctaUrl: input.resetUrl,
       fallbackUrl: input.resetUrl,
       footerNote:
-        "If you did not request a password reset, no changes have been made and you can safely ignore this email.",
+        "If you did not request this, no changes have been made and you can safely ignore this email.",
     }),
     text: [
       `Hello ${input.recipientName},`,
       ``,
-      `We received a request to reset the password for your Deedly account.`,
-      `Reset your password here (single-use link, expires in ${expiresMinutes} minutes):`,
+      `A password reset was requested for your Deedly profile.`,
+      `Use this single-use link to choose a new password (active for ${expiresMinutes} minutes):`,
       input.resetUrl,
       ``,
       `If you did not request this, you can safely ignore this email.`,
@@ -303,7 +303,7 @@ export function renderChamberWelcomeEmail(input: {
       <tr>
         <td style="padding:14px 16px;font-size:13px;line-height:1.65;color:#445751;">
           <p style="margin:0 0 6px 0;font-weight:600;color:#0E1B17;">Recommended first steps:</p>
-          <p style="margin:0 0 4px 0;">1. Add your first landlord client and payout bank account.</p>
+          <p style="margin:0 0 4px 0;">1. Add your first landlord client and disbursement details.</p>
           <p style="margin:0 0 4px 0;">2. Register their property and rentable units (or load sample data to explore).</p>
           <p style="margin:0;">3. Assign tenants to start automatic rent and statutory notice tracking.</p>
         </td>
@@ -331,7 +331,7 @@ export function renderChamberWelcomeEmail(input: {
       `Your chamber workspace for ${input.chamberName} is ready on Deedly.`,
       ``,
       `Recommended first steps:`,
-      `1. Add your first landlord client and payout bank account.`,
+      `1. Add your first landlord client and disbursement details.`,
       `2. Register their property and rentable units.`,
       `3. Assign tenants to start automatic rent and statutory notice tracking.`,
       ``,
@@ -475,32 +475,32 @@ export function renderEmailVerificationEmail(input: {
   const bodyHtml = `
     <p style="margin:0 0 14px 0;">Hello ${escapeHtml(input.recipientName)},</p>
     <p style="margin:0 0 14px 0;">
-      Please confirm your email address so password recovery, statutory notice reminders, and chamber notifications reach you reliably.
+      Welcome to Deedly. Please confirm this email address so statutory notice reminders, receipts, and chamber updates reach you reliably.
     </p>
     <p style="margin:0;">
-      Click the button below to verify your email address.
+      Use the button below to finish setting up your workspace.
     </p>
   `;
 
   return {
-    subject: "Verify your Deedly email address",
+    subject: "Confirm your email for Deedly",
     html: renderEmailLayout({
-      preheader: "Confirm your email address for your Deedly chamber account.",
-      heading: "Verify your email address",
+      preheader: "Confirm your email address to activate your Deedly workspace.",
+      heading: "Confirm your email address",
       bodyHtml,
-      ctaLabel: "Verify email address",
+      ctaLabel: "Confirm email",
       ctaUrl: input.verifyUrl,
       fallbackUrl: input.verifyUrl,
       footerNote:
-        "If you did not create a Deedly account, you can safely ignore this email.",
+        "If you did not sign up for Deedly, you can safely ignore this message.",
     }),
     text: [
       `Hello ${input.recipientName},`,
       ``,
-      `Please confirm your email address for your Deedly chamber account:`,
+      `Welcome to Deedly. Please confirm your email address to activate your workspace:`,
       input.verifyUrl,
       ``,
-      `If you did not create a Deedly account, you can safely ignore this email.`,
+      `If you did not sign up for Deedly, you can safely ignore this message.`,
     ].join("\n"),
   };
 }
@@ -713,5 +713,123 @@ export function renderTenantRentReminderEmail(input: {
     ]
       .filter((line): line is string => line !== null)
       .join("\n"),
+  };
+}
+
+export function renderSupportThankYouEmail(input: {
+  supporterName?: string | null;
+  amountFormatted: string;
+  chamberName?: string | null;
+  note?: string | null;
+  appUrl: string;
+}): RenderedEmail {
+  const firstName = input.supporterName?.trim().split(/\s+/)[0];
+  const greeting = firstName ? `Dear ${firstName},` : "Hello,";
+  const baseUrl = input.appUrl.replace(/\/$/, "");
+
+  const noteBlock = input.note?.trim()
+    ? `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F5F6F3;border-left:3px solid #9A7228;border-radius:0 8px 8px 0;margin:16px 0;">
+      <tr>
+        <td style="padding:12px 16px;font-size:13px;line-height:1.55;color:#2E3E38;font-style:italic;">
+          &ldquo;${escapeHtml(input.note.trim())}&rdquo;
+        </td>
+      </tr>
+    </table>`
+    : "";
+
+  const chamberLine = input.chamberName?.trim()
+    ? ` on behalf of <strong style="color:#0E1B17;">${escapeHtml(input.chamberName.trim())}</strong>`
+    : "";
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px 0;">${escapeHtml(greeting)}</p>
+    <p style="margin:0 0 14px 0;line-height:1.6;">
+      Thank you sincerely for supporting Deedly with your contribution of <strong style="color:#113A2F;">${escapeHtml(input.amountFormatted)}</strong>${chamberLine}.
+    </p>
+    <p style="margin:0 0 14px 0;line-height:1.6;">
+      Deedly is built to remain 100% free and open source for legal chambers and property practitioners&mdash;with no per-unit paywalls or locked data. Voluntary contributions like yours directly cover hosting, database, and email infrastructure so we can keep improving the platform for everyone.
+    </p>
+    ${noteBlock}
+    <p style="margin:16px 0 0 0;line-height:1.6;">
+      With gratitude,<br />
+      <strong style="color:#0E1B17;">Ugo.B &amp; the Deedly Open-Source Project</strong>
+    </p>
+  `;
+
+  return {
+    subject: "Thank you for supporting Deedly",
+    html: renderEmailLayout({
+      preheader: `Thank you for your ${input.amountFormatted} contribution to keep Deedly free and open source.`,
+      heading: "Thank you for backing Deedly",
+      bodyHtml,
+      ctaLabel: "Open Deedly",
+      ctaUrl: `${baseUrl}/dashboard`,
+      footerNote:
+        "You received this one-time thank-you note following your voluntary support contribution via Bachs.",
+    }),
+    text: [
+      greeting,
+      "",
+      `Thank you sincerely for supporting Deedly with your contribution of ${input.amountFormatted}${input.chamberName?.trim() ? ` on behalf of ${input.chamberName.trim()}` : ""}.`,
+      "",
+      "Deedly is built to remain 100% free and open source for legal chambers and property practitioners. Voluntary contributions like yours directly cover hosting, database, and email infrastructure.",
+      input.note?.trim() ? `\nYour note: "${input.note.trim()}"` : null,
+      "",
+      "With gratitude,",
+      "Ugo.B & the Deedly Open-Source Project",
+      "",
+      `Open Deedly: ${baseUrl}/dashboard`,
+    ]
+      .filter((line): line is string => line !== null)
+      .join("\n"),
+  };
+}
+
+export function renderSupportOwnerNotificationEmail(input: {
+  amountFormatted: string;
+  supporterName?: string | null;
+  supporterEmail?: string | null;
+  chamberName?: string | null;
+  note?: string | null;
+  checkoutId?: string | null;
+}): RenderedEmail {
+  const detailsRows = [
+    ["Amount", input.amountFormatted],
+    input.supporterName?.trim() ? ["Supporter", input.supporterName.trim()] : null,
+    input.supporterEmail?.trim() ? ["Email", input.supporterEmail.trim()] : null,
+    input.chamberName?.trim() ? ["Chamber", input.chamberName.trim()] : null,
+    input.note?.trim() ? ["Note", input.note.trim()] : null,
+    input.checkoutId?.trim() ? ["Checkout ID", input.checkoutId.trim()] : null,
+  ].filter((row): row is [string, string] => row !== null);
+
+  const tableRowsHtml = detailsRows
+    .map(
+      ([label, val]) => `
+        <tr>
+          <td style="padding:8px 12px;border-bottom:1px solid #E1E6E3;color:#566862;font-size:13px;width:120px;">${escapeHtml(label)}</td>
+          <td style="padding:8px 12px;border-bottom:1px solid #E1E6E3;color:#0E1B17;font-size:13px;font-weight:600;">${escapeHtml(val)}</td>
+        </tr>`,
+    )
+    .join("");
+
+  return {
+    subject: `[Deedly] New support contribution: ${input.amountFormatted}`,
+    html: renderEmailLayout({
+      preheader: `New ${input.amountFormatted} contribution received via Bachs.`,
+      heading: "New support contribution",
+      bodyHtml: `
+        <p style="margin:0 0 14px 0;">A new voluntary support payment for Deedly just completed on Bachs:</p>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border:1px solid #E1E6E3;border-radius:8px;overflow:hidden;">
+          <tbody>${tableRowsHtml}</tbody>
+        </table>
+      `,
+      footerNote: "Automated maintainer alert from Deedly Bachs webhook.",
+    }),
+    text: [
+      `New Deedly support contribution: ${input.amountFormatted}`,
+      "",
+      ...detailsRows.map(([k, v]) => `${k}: ${v}`),
+    ].join("\n"),
   };
 }

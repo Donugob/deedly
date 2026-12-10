@@ -160,6 +160,14 @@ export async function sendEmail(
     const errMessage =
       errPayload.error?.message ??
       (response.statusText || "Unexpected error from SendByte API.");
+    console.error("[Deedly] SendByte rejected email:", {
+      code,
+      status: response.status,
+      message: errMessage,
+      requestId,
+      tags: message.tags,
+      recipientCount: recipients.length,
+    });
     throw new SendByteApiError({
       code,
       message: errMessage,
