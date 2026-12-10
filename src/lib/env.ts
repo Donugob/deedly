@@ -22,6 +22,7 @@ const serverEnvSchema = z.object({
   BACHS_API_KEY: z.string().optional(),
   BACHS_WEBHOOK_SECRET: z.string().optional(),
   SUPPORT_NOTIFY_EMAIL: z.string().optional(),
+  CRON_SECRET: z.string().min(16).optional(),
   NEXT_PUBLIC_SUPPORT_URL: z.string().optional(),
   NEXT_PUBLIC_PAYSTACK_SUPPORT_URL: z.string().optional(),
 });

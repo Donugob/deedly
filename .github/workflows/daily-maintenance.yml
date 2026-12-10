@@ -12,30 +12,25 @@ concurrency:
 
 jobs:
   daily-maintenance:
-    name: Supabase Keep-Alive, Principal Expiry Alerts & Housekeeping
+    name: Trigger Daily Maintenance Endpoint
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    env:
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      SENDBYTE_API_KEY: ${{ secrets.SENDBYTE_API_KEY }}
-      EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
-      NEXT_PUBLIC_APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL }}
+    timeout-minutes: 5
 
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11.3.0
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Run database heartbeat, daily Principal sweep, and housekeeping
-        run: pnpm run job:daily
+      - name: Call POST /api/cron/daily-maintenance
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CRON_TARGET_URL: ${{ secrets.CRON_TARGET_URL }}
+        run: |
+          if [ -z "${CRON_SECRET}" ]; then
+            echo "CRON_SECRET secret is not configured in GitHub Actions." >&2
+            exit 1
+          fi
+          TARGET_URL="${CRON_TARGET_URL:-https://www.trydeedly.xyz}"
+          TARGET_URL="${TARGET_URL%/}"
+          curl --fail-with-body --silent --show-error \
+            --retry 2 --retry-delay 5 --max-time 65 \
+            -X POST "${TARGET_URL}/api/cron/daily-maintenance" \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            -H "Accept: application/json"
+          echo ""

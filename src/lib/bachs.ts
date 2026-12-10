@@ -12,10 +12,10 @@ export interface SupportCurrencyConfig {
 export const SUPPORT_LIMITS: Record<SupportCurrency, SupportCurrencyConfig> = {
   NGN: {
     symbol: "₦",
-    min: 1000,
+    min: 500,
     max: 5_000_000,
-    presets: [2000, 5000, 15000, 50000],
-    defaultAmount: 5000,
+    presets: [5000, 10000, 20000, 50000],
+    defaultAmount: 10000,
   },
   USD: {
     symbol: "$",

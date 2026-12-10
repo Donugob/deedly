@@ -4,6 +4,7 @@ import {
   formatSupportDisplayAmount,
   isTrustedBachsCheckoutUrl,
   resolveBachsBaseUrl,
+  SUPPORT_LIMITS,
   validateSupportAmount,
 } from "@/lib/bachs";
 
@@ -23,11 +24,19 @@ describe("Bachs voluntary support helpers", () => {
   });
 
   it("validates NGN and USD minimum and maximum bounds", () => {
+    expect(SUPPORT_LIMITS.NGN.min).toBe(500);
+    expect(SUPPORT_LIMITS.NGN.presets).toEqual([5000, 10000, 20000, 50000]);
+    expect(SUPPORT_LIMITS.NGN.defaultAmount).toBe(10000);
+    expect(SUPPORT_LIMITS.USD.defaultAmount).toBe(15);
+    expect(validateSupportAmount("NGN", 500)).toEqual({
+      ok: true,
+      formatted: "500.00",
+    });
     expect(validateSupportAmount("NGN", 5000)).toEqual({
       ok: true,
       formatted: "5000.00",
     });
-    expect(validateSupportAmount("NGN", 500).ok).toBe(false);
+    expect(validateSupportAmount("NGN", 400).ok).toBe(false);
     expect(validateSupportAmount("NGN", 9_000_000).ok).toBe(false);
     expect(validateSupportAmount("NGN", Number.NaN).ok).toBe(false);
 
