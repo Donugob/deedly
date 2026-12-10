@@ -14,17 +14,12 @@ import {
   users,
   verifications,
 } from "@/db/schema";
-import { todayIsoUtc } from "@/lib/dates";
 import {
   resolveAppUrl,
   sendEmail as defaultSendEmail,
   type EmailSender,
 } from "@/lib/email";
-import {
-  renderDailyExpiryAlertEmail,
-  renderWeeklyDigestEmail,
-} from "@/lib/email-templates";
-import { formatMinorUnits } from "@/lib/money";
+import { renderDailyExpiryAlertEmail } from "@/lib/email-templates";
 
 export interface SweepAlertItem {
   tenancyId: string;
@@ -44,15 +39,9 @@ export interface DailySweepSummary {
   alertsDeduplicated: number;
 }
 
-export interface WeeklyDigestSummary {
-  chambersProcessed: number;
-  digestsSent: number;
-  digestsDeduplicated: number;
-}
-
 /**
  * Classifies a tenancy's remaining days into a deduplicated statutory/renewal milestone key.
- * Keys include `currentCycleEnd` so each lease cycle gets one clean alert per milestone.
+ * Keys include `currentCycleEnd` so each lease cycle triggers at most one alert per milestone.
  */
 export function resolveExpiryMilestone(
   daysRemaining: number,
@@ -62,39 +51,48 @@ export function resolveExpiryMilestone(
   if (daysRemaining < 0) {
     return {
       key: `EXPIRY_OVERDUE_${currentCycleEnd}`,
-      label: `Expired (${Math.abs(daysRemaining)} days overdue)`,
+      label: `Expired (${Math.abs(daysRemaining)}d overdue)`,
     };
   }
   if (daysRemaining <= 30) {
     return {
       key: `EXPIRY_30D_${currentCycleEnd}`,
-      label: `Due within 30 days (${daysRemaining}d left)`,
+      label:
+        daysRemaining === 0
+          ? "Expires today"
+          : `30-day expiry alert (${daysRemaining}d left)`,
     };
   }
   if (daysRemaining <= 90) {
     return {
       key: `EXPIRY_90D_${currentCycleEnd}`,
-      label: `Due within 90 days (${daysRemaining}d left)`,
+      label: `90-day renewal window (${daysRemaining}d left)`,
     };
   }
   if (requiresNoticeToQuit && daysRemaining >= 175 && daysRemaining <= 195) {
     return {
       key: `NOTICE_6M_HORIZON_${currentCycleEnd}`,
-      label: `6-Month Statutory Notice to Quit checkpoint (${daysRemaining}d left)`,
+      label: `6-month notice window (${daysRemaining}d left)`,
     };
   }
   return null;
 }
 
-function isoWeekKey(isoDate: string): string {
-  const date = new Date(`${isoDate}T00:00:00Z`);
-  const dayNum = date.getUTCDay() || 7;
-  date.setUTCDate(date.getUTCDate() + 4 - dayNum);
-  const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
-  const weekNo = Math.ceil(
-    ((date.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7,
+/**
+ * Lightweight PostgreSQL heartbeat used by the daily GitHub Actions job so
+ * free-tier Supabase projects register live activity every 24 hours and never
+ * auto-pause from 7-day inactivity.
+ */
+export async function runDatabaseHeartbeat(
+  dbClient: AppDb = defaultDb,
+): Promise<{ ok: true; dbTime: string }> {
+  const rows = await dbClient.execute<{ now: string }>(
+    sql`SELECT NOW()::text AS now`,
   );
-  return `${date.getUTCFullYear()}-W${String(weekNo).padStart(2, "0")}`;
+  return {
+    ok: true,
+    dbTime: rows[0]?.now ?? new Date().toISOString(),
+  };
 }
 
 export async function runDailyExpirySweep(options?: {
@@ -134,7 +132,7 @@ export async function runDailyExpirySweep(options?: {
   for (const chamber of targetChambers) {
     summary.chambersProcessed += 1;
 
-    // Fetch Principal & Associate recipients for this chamber (global tables)
+    // Daily deadline alerts go strictly to active Chamber Principals
     const recipients = await db
       .select({ email: users.email, fullName: users.fullName })
       .from(chamberMemberships)
@@ -144,7 +142,7 @@ export async function runDailyExpirySweep(options?: {
           eq(chamberMemberships.chamberId, chamber.id),
           eq(chamberMemberships.isActive, true),
           eq(users.isActive, true),
-          sql`${chamberMemberships.role} IN ('PRINCIPAL', 'ASSOCIATE')`,
+          eq(chamberMemberships.role, "PRINCIPAL"),
         ),
       );
 
@@ -177,11 +175,21 @@ export async function runDailyExpirySweep(options?: {
             p.title AS property_title
           FROM v_tenancy_urgency u
           JOIN tenancies t ON t.id = u.tenancy_id AND t.chamber_id = u.chamber_id
-          JOIN tenants tn ON tn.id = t.tenant_id AND tn.chamber_id = t.chamber_id
-          JOIN units un ON un.id = t.unit_id AND un.chamber_id = t.chamber_id
-          JOIN properties p ON p.id = un.property_id AND p.chamber_id = un.chamber_id
+          JOIN tenants tn ON tn.id = t.tenant_id AND tn.chamber_id = u.chamber_id
+          JOIN units un ON un.id = t.unit_id AND un.chamber_id = u.chamber_id
+          JOIN properties p ON p.id = un.property_id AND p.chamber_id = u.chamber_id
           WHERE u.chamber_id = ${chamber.id}::uuid
             AND u.days_until_expiry <= 195
+            AND p.title NOT LIKE '[Sample]%'
+            AND tn.full_name NOT LIKE '[Sample]%'
+            AND NOT EXISTS (
+              SELECT 1
+              FROM audit_logs a
+              WHERE a.chamber_id = u.chamber_id
+                AND a.action = 'SAMPLE_PORTFOLIO_LOADED'
+                AND a.target_table = 'clients'
+                AND a.target_id = p.client_id
+            )
           ORDER BY u.days_until_expiry ASC
         `);
 
@@ -308,7 +316,10 @@ export async function runDailyExpirySweep(options?: {
         }).catch(() => {});
       }
       const msg = err instanceof Error ? err.message : String(err);
-      console.error(`[Deedly] Daily expiry sweep email failed for chamber ${chamber.id}:`, msg);
+      console.error(
+        `[Deedly] Daily expiry sweep email failed for chamber ${chamber.id}:`,
+        msg,
+      );
       if (/quota|rate limit|429|daily limit/i.test(msg)) {
         break;
       }
@@ -327,171 +338,6 @@ export async function runDailyExpirySweep(options?: {
       ]);
     } catch {
       // Non-critical housekeeping failure must never abort sweep summary
-    }
-  }
-
-  return summary;
-}
-
-export async function runWeeklyDigest(options?: {
-  chamberId?: string;
-  asOfDate?: string;
-  sendEmail?: EmailSender;
-  dbClient?: AppDb;
-  withChamber?: <T>(
-    chamberId: string,
-    fn: (tx: ChamberTx) => Promise<T>,
-  ) => Promise<T>;
-}): Promise<WeeklyDigestSummary> {
-  const emailSender = options?.sendEmail ?? defaultSendEmail;
-  const db = options?.dbClient ?? defaultDb;
-  const withChamberContext = options?.withChamber ?? defaultWithChamberContext;
-  const weekKey = `WEEKLY_DIGEST_${isoWeekKey(options?.asOfDate ?? todayIsoUtc())}`;
-
-  const targetChambers = options?.chamberId
-    ? await db
-        .select()
-        .from(chambers)
-        .where(
-          and(
-            eq(chambers.id, options.chamberId),
-            isNull(chambers.archivedAt),
-          ),
-        )
-    : await db
-        .select()
-        .from(chambers)
-        .where(isNull(chambers.archivedAt));
-
-  const summary: WeeklyDigestSummary = {
-    chambersProcessed: 0,
-    digestsSent: 0,
-    digestsDeduplicated: 0,
-  };
-
-  for (const chamber of targetChambers) {
-    summary.chambersProcessed += 1;
-
-    const recipients = await db
-      .select({ email: users.email })
-      .from(chamberMemberships)
-      .innerJoin(users, eq(users.id, chamberMemberships.userId))
-      .where(
-        and(
-          eq(chamberMemberships.chamberId, chamber.id),
-          eq(chamberMemberships.isActive, true),
-          eq(users.isActive, true),
-          sql`${chamberMemberships.role} IN ('PRINCIPAL', 'ASSOCIATE', 'ACCOUNTANT')`,
-        ),
-      );
-
-    if (recipients.length === 0) continue;
-    const recipientEmails = recipients.map((r) => r.email);
-    const primaryRecipient = recipientEmails.join(", ").slice(0, 255);
-
-    const payload = await withChamberContext(chamber.id, async (tx) => {
-      const claimed = await tx
-        .insert(notificationLogs)
-        .values({
-          chamberId: chamber.id,
-          tenancyId: null,
-          notificationKey: weekKey,
-          channel: "EMAIL",
-          recipient: primaryRecipient,
-          status: "QUEUED",
-        })
-        .onConflictDoNothing()
-        .returning({ id: notificationLogs.id });
-
-      if (claimed.length === 0) {
-        return null;
-      }
-
-      const [urgencyRows, trustRows] = await Promise.all([
-        tx.execute<{ urgency_bucket: string; total: string }>(sql`
-          SELECT urgency_bucket, COUNT(*)::text AS total
-          FROM v_tenancy_urgency
-          WHERE chamber_id = ${chamber.id}::uuid
-          GROUP BY urgency_bucket
-        `),
-        tx.execute<{ currency: string; total_minor: string }>(sql`
-          SELECT currency, COALESCE(SUM(net_trust_balance_minor), 0)::text AS total_minor
-          FROM v_client_trust_balances
-          WHERE chamber_id = ${chamber.id}::uuid
-          GROUP BY currency
-        `),
-      ]);
-
-      return { claimedId: claimed[0].id, urgencyRows, trustRows };
-    });
-
-    if (!payload) {
-      summary.digestsDeduplicated += 1;
-      continue;
-    }
-
-    const counts = new Map(
-      payload.urgencyRows.map((r) => [r.urgency_bucket, Number(r.total)]),
-    );
-    const overdue = counts.get("OVERDUE") ?? 0;
-    const due30 = counts.get("DUE_1_30") ?? 0;
-    const due90 = counts.get("DUE_31_90") ?? 0;
-    const horizon6m = counts.get("NOTICE_HORIZON_3_6M") ?? 0;
-
-    const trustSummary =
-      payload.trustRows.length === 0
-        ? formatMinorUnits(0n, chamber.defaultCurrency)
-        : payload.trustRows
-            .map((r) => formatMinorUnits(r.total_minor, r.currency))
-            .join(" · ");
-
-    const appUrl = resolveAppUrl();
-    const rendered = renderWeeklyDigestEmail({
-      chamberName: chamber.name,
-      overdue,
-      due30,
-      due90,
-      horizon6m,
-      trustSummary,
-      dashboardUrl: `${appUrl}/dashboard`,
-    });
-
-    try {
-      await emailSender({
-        to: recipientEmails,
-        subject: rendered.subject,
-        html: rendered.html,
-        text: rendered.text,
-      });
-
-      await withChamberContext(chamber.id, async (tx) => {
-        await tx
-          .update(notificationLogs)
-          .set({ status: "SENT" })
-          .where(
-            and(
-              eq(notificationLogs.chamberId, chamber.id),
-              eq(notificationLogs.id, payload.claimedId),
-            ),
-          );
-      });
-      summary.digestsSent += 1;
-    } catch (err) {
-      await withChamberContext(chamber.id, async (tx) => {
-        await tx
-          .delete(notificationLogs)
-          .where(
-            and(
-              eq(notificationLogs.chamberId, chamber.id),
-              eq(notificationLogs.id, payload.claimedId),
-            ),
-          );
-      }).catch(() => {});
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error(`[Deedly] Weekly digest email failed for chamber ${chamber.id}:`, msg);
-      if (/quota|rate limit|429|daily limit/i.test(msg)) {
-        break;
-      }
     }
   }
 

@@ -373,7 +373,15 @@ export function renderDailyExpiryAlertEmail(input: {
   appUrl: string;
 }): RenderedEmail {
   const baseUrl = input.appUrl.replace(/\/$/, "");
-  const noticesUrl = `${baseUrl}/notices`;
+  const isSingle = input.alerts.length === 1;
+  const firstAlert = input.alerts[0];
+  const primaryCtaUrl =
+    isSingle && firstAlert
+      ? `${baseUrl}/tenancies/${firstAlert.tenancyId}`
+      : `${baseUrl}/notices`;
+  const primaryCtaLabel = isSingle
+    ? "Open tenancy file"
+    : "Review deadlines in Deedly";
 
   const rowsHtml = input.alerts
     .map((a) => {
@@ -382,15 +390,15 @@ export function renderDailyExpiryAlertEmail(input: {
       const tenancyUrl = `${baseUrl}/tenancies/${a.tenancyId}`;
       return `
         <tr>
-          <td style="padding:10px 10px;border-bottom:1px solid #E1E6E3;vertical-align:top;">
+          <td style="padding:11px 12px;border-bottom:1px solid #E1E6E3;vertical-align:top;">
             <a href="${escapeHtml(tenancyUrl)}" style="font-weight:600;color:#113A2F;text-decoration:none;">${escapeHtml(a.tenantName)}</a>
-            <div style="font-size:12px;color:#667872;margin-top:2px;">${escapeHtml(a.unitLabel)}, ${escapeHtml(a.propertyTitle)}</div>
+            <div style="font-size:12px;color:#566862;margin-top:2px;">${escapeHtml(a.unitLabel)} &middot; ${escapeHtml(a.propertyTitle)}</div>
           </td>
-          <td style="padding:10px 10px;border-bottom:1px solid #E1E6E3;vertical-align:top;white-space:nowrap;font-size:13px;color:#0E1B17;">
+          <td style="padding:11px 12px;border-bottom:1px solid #E1E6E3;vertical-align:top;white-space:nowrap;font-size:13px;color:#0E1B17;">
             ${escapeHtml(formattedEnd)}
           </td>
-          <td style="padding:10px 10px;border-bottom:1px solid #E1E6E3;vertical-align:top;">
-            <span style="display:inline-block;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:600;background-color:${badge.bg};color:${badge.fg};border:1px solid ${badge.border};">
+          <td style="padding:11px 12px;border-bottom:1px solid #E1E6E3;vertical-align:top;">
+            <span style="display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;background-color:${badge.bg};color:${badge.fg};border:1px solid ${badge.border};">
               ${escapeHtml(a.milestoneLabel)}
             </span>
           </td>
@@ -398,111 +406,64 @@ export function renderDailyExpiryAlertEmail(input: {
     })
     .join("");
 
+  const introLine = isSingle
+    ? `Good morning &mdash; the following tenancy in <strong style="color:#0E1B17;">${escapeHtml(input.chamberName)}</strong> has reached a key renewal or statutory notice milestone and needs your review:`
+    : `Good morning &mdash; the following <strong style="color:#0E1B17;">${input.alerts.length} tenancies</strong> in <strong style="color:#0E1B17;">${escapeHtml(input.chamberName)}</strong> have reached key renewal or statutory notice milestones and need your review:`;
+
   const bodyHtml = `
-    <p style="margin:0 0 16px 0;">
-      The following ${input.alerts.length === 1 ? "tenancy has" : `${input.alerts.length} tenancies have`} reached an expiration or statutory Notice to Quit milestone for <strong style="color:#0E1B17;">${escapeHtml(input.chamberName)}</strong>:
+    <p style="margin:0 0 16px 0;line-height:1.55;">
+      ${introLine}
     </p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border:1px solid #E1E6E3;border-radius:8px;overflow:hidden;font-size:13px;">
       <thead>
-        <tr style="background-color:#F5F6F3;text-align:left;color:#667872;font-size:12px;">
-          <th style="padding:9px 10px;border-bottom:1px solid #E1E6E3;font-weight:600;">Tenant &amp; premises</th>
-          <th style="padding:9px 10px;border-bottom:1px solid #E1E6E3;font-weight:600;">Cycle end</th>
-          <th style="padding:9px 10px;border-bottom:1px solid #E1E6E3;font-weight:600;">Milestone</th>
+        <tr style="background-color:#F5F6F3;text-align:left;color:#566862;font-size:12px;">
+          <th style="padding:9px 12px;border-bottom:1px solid #E1E6E3;font-weight:600;">Tenant &amp; premises</th>
+          <th style="padding:9px 12px;border-bottom:1px solid #E1E6E3;font-weight:600;">Rent cycle ends</th>
+          <th style="padding:9px 12px;border-bottom:1px solid #E1E6E3;font-weight:600;">Milestone</th>
         </tr>
       </thead>
       <tbody>${rowsHtml}</tbody>
     </table>
+    <p style="margin:16px 0 0 0;font-size:13px;line-height:1.55;color:#475852;">
+      Select any tenant above to confirm landlord instructions, record a renewal, or draft a statutory notice. Each milestone is notified once per lease cycle&mdash;you will not receive duplicate reminders for the same milestone.
+    </p>
   `;
+
+  const subject =
+    isSingle && firstAlert
+      ? `[Deedly] Tenancy deadline alert: ${firstAlert.tenantName} — ${input.chamberName}`
+      : `[Deedly] ${input.alerts.length} tenancy deadlines need attention — ${input.chamberName}`;
+
+  const preheader =
+    isSingle && firstAlert
+      ? `${firstAlert.tenantName} (${firstAlert.unitLabel}, ${firstAlert.propertyTitle}) — ${firstAlert.milestoneLabel}.`
+      : `${input.alerts.length} tenancies reached a renewal or statutory notice milestone in ${input.chamberName}.`;
 
   const textLines = input.alerts.map(
     (a) =>
-      `- ${a.tenantName} (${a.unitLabel}, ${a.propertyTitle}) | Ends ${formatDisplayDate(a.currentCycleEnd)} | ${a.milestoneLabel} | ${baseUrl}/tenancies/${a.tenancyId}`,
+      `- ${a.tenantName} (${a.unitLabel}, ${a.propertyTitle}) | Rent cycle ends ${formatDisplayDate(a.currentCycleEnd)} | ${a.milestoneLabel} | ${baseUrl}/tenancies/${a.tenancyId}`,
   );
 
   return {
-    subject: `[Deedly] ${input.alerts.length} statutory & renewal alert${input.alerts.length === 1 ? "" : "s"} — ${input.chamberName}`,
+    subject,
     html: renderEmailLayout({
-      preheader: `${input.alerts.length} tenancy deadline alert${input.alerts.length === 1 ? "" : "s"} for ${input.chamberName}.`,
+      preheader,
       chamberSubtitle: input.chamberName,
-      heading: "Daily statutory & renewal alerts",
+      heading: isSingle ? "Tenancy deadline alert" : "Tenancy deadline alerts",
       bodyHtml,
-      ctaLabel: "Open notices workbench",
-      ctaUrl: noticesUrl,
+      ctaLabel: primaryCtaLabel,
+      ctaUrl: primaryCtaUrl,
       footerNote:
-        "You are receiving this automated daily alert as a Principal or Associate of this chamber.",
-    }),
-    text: `${input.chamberName} — Daily Statutory & Renewal Alerts\n\n${textLines.join("\n")}\n\nOpen notices workbench: ${noticesUrl}`,
-  };
-}
-
-export function renderWeeklyDigestEmail(input: {
-  chamberName: string;
-  overdue: number;
-  due30: number;
-  due90: number;
-  horizon6m: number;
-  trustSummary: string;
-  dashboardUrl: string;
-}): RenderedEmail {
-  const bodyHtml = `
-    <p style="margin:0 0 16px 0;">
-      Here is your weekly portfolio and fiduciary summary for <strong style="color:#0E1B17;">${escapeHtml(input.chamberName)}</strong>:
-    </p>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border:1px solid #E1E6E3;border-radius:8px;overflow:hidden;margin:0 0 16px 0;">
-      <tr>
-        <td style="padding:14px 16px;border-bottom:1px solid #E1E6E3;border-right:1px solid #E1E6E3;width:50%;">
-          <div style="font-size:12px;color:#667872;">Overdue / expired</div>
-          <div style="margin-top:4px;font-family:${FONT_SERIF};font-size:24px;font-weight:600;color:${input.overdue > 0 ? "#9B1C1C" : "#0E1B17"};">${input.overdue}</div>
-        </td>
-        <td style="padding:14px 16px;border-bottom:1px solid #E1E6E3;width:50%;">
-          <div style="font-size:12px;color:#667872;">Expiring in 1 to 30 days</div>
-          <div style="margin-top:4px;font-family:${FONT_SERIF};font-size:24px;font-weight:600;color:${input.due30 > 0 ? "#8A4B08" : "#0E1B17"};">${input.due30}</div>
-        </td>
-      </tr>
-      <tr>
-        <td style="padding:14px 16px;border-right:1px solid #E1E6E3;width:50%;">
-          <div style="font-size:12px;color:#667872;">Expiring in 31 to 90 days</div>
-          <div style="margin-top:4px;font-family:${FONT_SERIF};font-size:24px;font-weight:600;color:#0E1B17;">${input.due90}</div>
-        </td>
-        <td style="padding:14px 16px;width:50%;">
-          <div style="font-size:12px;color:#667872;">6-Month notice checkpoint</div>
-          <div style="margin-top:4px;font-family:${FONT_SERIF};font-size:24px;font-weight:600;color:#124E66;">${input.horizon6m}</div>
-        </td>
-      </tr>
-    </table>
-
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#FAF4E6;border:1px solid #E5D2A4;border-radius:8px;">
-      <tr>
-        <td style="padding:14px 16px;">
-          <div style="font-size:12px;font-weight:600;color:#9A7228;">Owed to landlords (unpaid trust balance)</div>
-          <div style="margin-top:4px;font-family:${FONT_SERIF};font-size:22px;font-weight:600;color:#113A2F;">${escapeHtml(input.trustSummary)}</div>
-        </td>
-      </tr>
-    </table>
-  `;
-
-  return {
-    subject: `[Deedly] Monday Chambers Digest — ${input.chamberName}`,
-    html: renderEmailLayout({
-      preheader: `Weekly summary: ${input.overdue} overdue, ${input.due30} due in 30d, ${input.trustSummary} owed to landlords.`,
-      chamberSubtitle: input.chamberName,
-      heading: "Monday Chambers Digest",
-      bodyHtml,
-      ctaLabel: "Open chamber overview",
-      ctaUrl: input.dashboardUrl,
-      footerNote:
-        "Sent every Monday morning to Principals, Associates, and Accountants.",
+        "Automated chamber alert sent to Principals only. Each milestone is notified once per lease cycle.",
     }),
     text: [
-      `${input.chamberName} — Monday Chambers Digest`,
-      ``,
-      `Overdue / Expired: ${input.overdue}`,
-      `Expiring in 1–30 days: ${input.due30}`,
-      `Expiring in 31–90 days: ${input.due90}`,
-      `6-Month Notice Checkpoint: ${input.horizon6m}`,
-      `Owed to landlords (unpaid): ${input.trustSummary}`,
-      ``,
-      `Open overview: ${input.dashboardUrl}`,
+      `${input.chamberName} — ${isSingle ? "Tenancy Deadline Alert" : "Tenancy Deadline Alerts"}`,
+      "",
+      ...textLines,
+      "",
+      "Select a tenancy link above to confirm landlord instructions, log a renewal, or draft a statutory notice. Each milestone is sent once per lease cycle.",
+      "",
+      `${primaryCtaLabel}: ${primaryCtaUrl}`,
     ].join("\n"),
   };
 }

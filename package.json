@@ -34,6 +34,7 @@
     "db:migrate": "drizzle-kit migrate",
     "db:bootstrap": "tsx src/db/apply-bootstrap.ts",
     "db:seed": "tsx src/db/seed.ts",
+    "job:daily": "tsx src/scripts/daily-maintenance.ts",
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration"
   },
@@ -41,7 +42,6 @@
     "@phosphor-icons/react": "^2.1.10",
     "@react-pdf/renderer": "^4.9.2",
     "@sentry/nextjs": "^11.23.0",
-    "@trigger.dev/sdk": "^4.9.1",
     "better-auth": "1.7.29",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -60,7 +60,6 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.8",
-    "@trigger.dev/build": "^4.9.1",
     "@types/node": "^22.15.0",
     "@types/papaparse": "^5.5.2",
     "@types/qrcode": "^1.5.6",

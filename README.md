@@ -34,7 +34,7 @@ Deedly is built for property lawyers, estate solicitors, and conveyancing chambe
 | Database | PostgreSQL 15+ (Supabase) + Drizzle ORM (`postgres.js`) |
 | Security | PostgreSQL `FORCE ROW LEVEL SECURITY`, Better Auth (Email/Password + TOTP 2FA), distributed DB rate limiting |
 | Documents | `@react-pdf/renderer` (branded receipts, notices, statements) + ImageKit private vault |
-| Background Jobs & Email | Trigger.dev + Resend |
+| Scheduled Jobs & Email | GitHub Actions Cron (`daily-maintenance.yml`) + Resend |
 | Monitoring (Optional) | Sentry (`@sentry/nextjs`) |
 
 ---
@@ -104,7 +104,7 @@ Deedly is engineered to run comfortably on free-tier infrastructure:
 1. **Database:** Create a PostgreSQL database on [Supabase](https://supabase.com/), create the `deedly_app` non-superuser role (`NOBYPASSRLS`), and run `pnpm db:migrate && pnpm db:bootstrap`.
 2. **Hosting:** Deploy to [Vercel](https://vercel.com/) with the environment variables documented in [`.env.example`](./.env.example).
 3. **Email & Vault (Optional):** Add `RESEND_API_KEY` + `EMAIL_FROM` for transactional emails and `IMAGEKIT_*` keys for the private document vault.
-4. **Scheduled Alerts (Optional):** Connect [Trigger.dev](https://trigger.dev/) for daily rent-expiry sweeps and weekly digests.
+4. **Scheduled Alerts & DB Keep-Alive (Optional):** Add `DATABASE_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, and `NEXT_PUBLIC_APP_URL` as GitHub Actions repository secrets so `.github/workflows/daily-maintenance.yml` runs daily Principal deadline alerts, housekeeping, and a Supabase free-tier heartbeat automatically.
 
 ---
 

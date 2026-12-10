@@ -24,7 +24,7 @@ import {
 } from "@/modules/notices/service";
 import {
   runDailyExpirySweep,
-  runWeeklyDigest,
+  runDatabaseHeartbeat,
 } from "@/modules/notifications/sweep";
 import { assignTenancy } from "@/modules/tenancies/service";
 import { StatutoryNoticeDocument } from "@/pdf/statutory-notice";
@@ -35,11 +35,14 @@ const TEST_ADMIN_URL =
 const TEST_APP_URL =
   "postgresql://deedly_app:deedly_app_test_pw@localhost:5433/deedly_test";
 
-describe("Sprint 3 statutory notices, PDF generation & Trigger.dev sweeps (deedly_app RLS)", () => {
+describe("Sprint 3 statutory notices, PDF generation & daily sweep (deedly_app RLS)", () => {
   const admin = createDirectClient(TEST_ADMIN_URL);
   const app = createDirectClient(TEST_APP_URL);
 
   let principalUserId: string;
+  let principalEmail: string;
+  let associateUserId: string;
+  let associateEmail: string;
   let clerkUserId: string;
   let chamberId: string;
   let unitId: string;
@@ -60,14 +63,25 @@ describe("Sprint 3 statutory notices, PDF generation & Trigger.dev sweeps (deedl
 
   beforeAll(async () => {
     const suffix = crypto.randomUUID().slice(0, 8);
+    principalEmail = `principal-s3-${suffix}@deedly.local`;
     const [principal] = await admin.db
       .insert(users)
       .values({
         fullName: "Ngozi Okafor SAN",
-        email: `principal-s3-${suffix}@deedly.local`,
+        email: principalEmail,
       })
       .returning();
     principalUserId = principal.id;
+
+    associateEmail = `associate-s3-${suffix}@deedly.local`;
+    const [associate] = await admin.db
+      .insert(users)
+      .values({
+        fullName: "Chuka Senior Associate",
+        email: associateEmail,
+      })
+      .returning();
+    associateUserId = associate.id;
 
     const [clerk] = await admin.db
       .insert(users)
@@ -90,6 +104,7 @@ describe("Sprint 3 statutory notices, PDF generation & Trigger.dev sweeps (deedl
 
     await admin.db.insert(chamberMemberships).values([
       { chamberId, userId: principalUserId, role: "PRINCIPAL", isActive: true },
+      { chamberId, userId: associateUserId, role: "ASSOCIATE", isActive: true },
       { chamberId, userId: clerkUserId, role: "CLERK", isActive: true },
     ]);
 
@@ -294,7 +309,62 @@ describe("Sprint 3 statutory notices, PDF generation & Trigger.dev sweeps (deedl
     expect(pdfBuf.subarray(0, 5).toString("utf8")).toBe("%PDF-");
   });
 
-  it("deduplicates daily expiry alerts and weekly Monday digests via notification_logs", async () => {
+  it("emails Principals only, skips [Sample] tenancies, deduplicates milestones 1x, and runs DB heartbeat", async () => {
+    const heartbeat = await runDatabaseHeartbeat(app.db);
+    expect(heartbeat.ok).toBe(true);
+    expect(heartbeat.dbTime.length).toBeGreaterThan(0);
+
+    // Seed a [Sample] property & expiring tenancy in the same chamber — sweep must skip it
+    await withTestChamber(chamberId, async (tx) => {
+      const [sampleClient] = await tx
+        .insert(clients)
+        .values({
+          chamberId,
+          clientType: "INDIVIDUAL",
+          fullName: "[Sample] Demo Landlord",
+          phone: "+2348039990000",
+        })
+        .returning();
+      const [sampleProp] = await tx
+        .insert(properties)
+        .values({
+          chamberId,
+          clientId: sampleClient.id,
+          title: "[Sample] Demo Terrace",
+          propertyType: "BLOCK_OF_FLATS",
+          addressLine: "1 Demo Street",
+          city: "Lagos",
+          state: "Lagos",
+        })
+        .returning();
+      const [sampleUnit] = await tx
+        .insert(units)
+        .values({
+          chamberId,
+          propertyId: sampleProp.id,
+          unitLabel: "Unit 1",
+          unitCategory: "RESIDENTIAL",
+          currency: "NGN",
+          targetAnnualRentMinor: 100_000_00n,
+        })
+        .returning();
+      await assignTenancy(tx, {
+        chamberId,
+        actorUserId: principalUserId,
+        unitId: sampleUnit.id,
+        newTenant: {
+          fullName: "[Sample] Demo Tenant",
+          phone: "+2348099990000",
+        },
+        tenancyType: "YEARLY",
+        jurisdictionState: "Lagos",
+        startDate: addDays(todayIsoUtc(), -350),
+        customEndDate: addDays(todayIsoUtc(), 15),
+        agreedRentMinor: 100_000_00n,
+        currency: "NGN",
+      });
+    });
+
     const sentEmails: EmailMessage[] = [];
     const mockSend = async (msg: EmailMessage) => {
       sentEmails.push(msg);
@@ -311,8 +381,12 @@ describe("Sprint 3 statutory notices, PDF generation & Trigger.dev sweeps (deedl
     expect(run1.alertsSent).toBe(1);
     expect(run1.alertsDeduplicated).toBe(0);
     expect(sentEmails).toHaveLength(1);
+    // Strictly Principals only — Associate and Clerk must NOT receive daily alerts
+    expect(sentEmails[0].to).toEqual([principalEmail]);
+    expect(sentEmails[0].to).not.toContain(associateEmail);
+    expect(sentEmails[0].html).not.toContain("[Sample]");
 
-    // Second run on same day/cycle must be deduplicated cleanly
+    // Second run on same milestone/cycle must be deduplicated cleanly
     const run2 = await runDailyExpirySweep({
       chamberId,
       sendEmail: mockSend,
@@ -322,29 +396,6 @@ describe("Sprint 3 statutory notices, PDF generation & Trigger.dev sweeps (deedl
     expect(run2.alertsSent).toBe(0);
     expect(run2.alertsDeduplicated).toBe(1);
     expect(sentEmails).toHaveLength(1);
-
-    // Weekly digest: sends once, deduplicates on retry
-    const digest1 = await runWeeklyDigest({
-      chamberId,
-      asOfDate: "2026-12-07",
-      sendEmail: mockSend,
-      dbClient: app.db,
-      withChamber: withTestChamber,
-    });
-    expect(digest1.digestsSent).toBe(1);
-    expect(digest1.digestsDeduplicated).toBe(0);
-    expect(sentEmails).toHaveLength(2);
-
-    const digest2 = await runWeeklyDigest({
-      chamberId,
-      asOfDate: "2026-12-07",
-      sendEmail: mockSend,
-      dbClient: app.db,
-      withChamber: withTestChamber,
-    });
-    expect(digest2.digestsSent).toBe(0);
-    expect(digest2.digestsDeduplicated).toBe(1);
-    expect(sentEmails).toHaveLength(2);
   });
 
   it("supports 1-step Counsel approval, editable notice wording, non-Counsel re-approval reset, and locks served notices", async () => {

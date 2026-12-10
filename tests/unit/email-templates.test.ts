@@ -14,7 +14,6 @@ import {
   renderTeamAddedExistingEmail,
   renderTeamInviteEmail,
   renderTenantRentReminderEmail,
-  renderWeeklyDigestEmail,
 } from "@/lib/email-templates";
 
 describe("resolveAppUrl", () => {
@@ -127,8 +126,8 @@ describe("Sovereign Chambers email templates", () => {
     expect(email.text).toContain("Lex & Partners");
   });
 
-  it("renders Daily Expiry Alert email with human Nigerian dates (no raw ISO)", () => {
-    const email = renderDailyExpiryAlertEmail({
+  it("renders Daily Expiry Alert email with polished copy, smart CTA, and human Nigerian dates", () => {
+    const single = renderDailyExpiryAlertEmail({
       chamberName: "Okafor Chambers",
       appUrl: "https://deedly.app",
       alerts: [
@@ -139,33 +138,51 @@ describe("Sovereign Chambers email templates", () => {
           propertyTitle: "Victoria Court",
           currentCycleEnd: "2026-12-31",
           daysRemaining: 14,
-          milestoneLabel: "Due within 30 days (14d left)",
+          milestoneLabel: "30-day expiry alert (14d left)",
         },
       ],
     });
 
-    expect(email.html).toContain("31 Dec 2026");
-    expect(email.html).not.toContain("2026-12-31");
-    expect(email.html).toContain("https://deedly.app/tenancies/ten-1");
-    expect(email.html).toContain("https://deedly.app/notices");
-    expect(email.text).toContain("31 Dec 2026");
-  });
+    expect(single.subject).toBe(
+      "[Deedly] Tenancy deadline alert: Amina Bello — Okafor Chambers",
+    );
+    expect(single.html).toContain("31 Dec 2026");
+    expect(single.html).not.toContain("2026-12-31");
+    expect(single.html).toContain("Open tenancy file");
+    expect(single.html).toContain("https://deedly.app/tenancies/ten-1");
+    expect(single.html).toContain("Principals only");
+    expect(single.text).toContain("31 Dec 2026");
 
-  it("renders Weekly Monday Digest email with KPI grid and trust balance", () => {
-    const email = renderWeeklyDigestEmail({
+    const multi = renderDailyExpiryAlertEmail({
       chamberName: "Okafor Chambers",
-      overdue: 2,
-      due30: 3,
-      due90: 5,
-      horizon6m: 1,
-      trustSummary: "₦4,050,000.00",
-      dashboardUrl: "https://deedly.app/dashboard",
+      appUrl: "https://deedly.app",
+      alerts: [
+        {
+          tenancyId: "ten-1",
+          tenantName: "Amina Bello",
+          unitLabel: "Flat 2A",
+          propertyTitle: "Victoria Court",
+          currentCycleEnd: "2026-12-31",
+          daysRemaining: 14,
+          milestoneLabel: "30-day expiry alert (14d left)",
+        },
+        {
+          tenancyId: "ten-2",
+          tenantName: "Tunde Bakare",
+          unitLabel: "Shop 4",
+          propertyTitle: "Marina Plaza",
+          currentCycleEnd: "2026-11-15",
+          daysRemaining: -5,
+          milestoneLabel: "Expired (5d overdue)",
+        },
+      ],
     });
 
-    expect(email.subject).toContain("Monday Chambers Digest");
-    expect(email.html).toContain("₦4,050,000.00");
-    expect(email.html).toContain("https://deedly.app/dashboard");
-    expect(email.text).toContain("Owed to landlords (unpaid): ₦4,050,000.00");
+    expect(multi.subject).toBe(
+      "[Deedly] 2 tenancy deadlines need attention — Okafor Chambers",
+    );
+    expect(multi.html).toContain("Review deadlines in Deedly");
+    expect(multi.html).toContain("https://deedly.app/notices");
   });
 
   it("renders Email Verification, Rent Receipt, Remittance Statement, and Tenant Reminder emails cleanly", () => {
