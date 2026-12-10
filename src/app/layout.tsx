@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, Newsreader, Plus_Jakarta_Sans } from "next/font/google";
+import { GoogleTagManager } from "@/components/analytics/google-tag-manager";
 import { AppProviders } from "@/components/providers";
 import { resolveAppUrl } from "@/lib/email";
+import { resolveGtmId } from "@/lib/gtm";
 import "./globals.css";
 
 const newsreader = Newsreader({
@@ -79,12 +81,15 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const gtmId = resolveGtmId();
+
   return (
     <html
       lang="en"
       className={`${newsreader.variable} ${plusJakartaSans.variable} ${ibmPlexMono.variable}`}
     >
       <body className="min-h-dvh bg-[var(--surface-canvas)] font-sans text-[var(--ink-primary)] antialiased">
+        {gtmId ? <GoogleTagManager gtmId={gtmId} /> : null}
         <AppProviders>{children}</AppProviders>
       </body>
     </html>

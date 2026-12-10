@@ -109,6 +109,23 @@ export default function PrivacyPage() {
               operate Deedly on their own PostgreSQL and cloud infrastructure.
             </p>
           </section>
+
+          <section className="space-y-2">
+            <h2 className="font-display text-xl font-semibold text-[var(--ink-primary)]">
+              6. Optional aggregate analytics
+            </h2>
+            <p>
+              The hosted Deedly instance may measure aggregate page traffic via
+              Google Tag Manager to understand feature adoption and reliability.
+              Analytics scripts are never loaded on password-reset or
+              email-verification token pages, query strings are stripped on
+              in-app navigation, and no client names, ledger amounts, or vaulted
+              documents are ever sent. Self-hosted open-source deployments run
+              with zero third-party analytics unless{" "}
+              <code className="font-mono text-xs">NEXT_PUBLIC_GTM_ID</code> is
+              explicitly configured.
+            </p>
+          </section>
         </div>
 
         <div className="mt-12 flex items-center gap-6 border-t border-[var(--border-hairline)] pt-6 text-xs text-[var(--ink-muted)]">

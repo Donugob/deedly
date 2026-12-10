@@ -35,7 +35,7 @@ Deedly is built for property lawyers, estate solicitors, and conveyancing chambe
 | Security | PostgreSQL `FORCE ROW LEVEL SECURITY`, Better Auth (Email/Password + TOTP 2FA), distributed DB rate limiting |
 | Documents | `@react-pdf/renderer` (branded receipts, notices, statements) + ImageKit private vault |
 | Scheduled Jobs & Email | GitHub Actions Cron (`daily-maintenance.yml`) + SendByte |
-| Monitoring (Optional) | Sentry (`@sentry/nextjs`) |
+| Monitoring & Analytics (Optional) | Sentry (`@sentry/nextjs`) + optional Google Tag Manager (`NEXT_PUBLIC_GTM_ID`) |
 
 ---
 
